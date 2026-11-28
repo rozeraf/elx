@@ -26,7 +26,16 @@ Order = order of work. One commit per item (two small related ones may share).
 - [ ] Git status lookup canonicalizes the parent dir for every entry: do it once per directory.
 - [ ] Case-insensitive sort lowercases names on every comparison: compute keys once (`sort_by_cached_key` or precomputed keys).
 - [ ] Hidden summary reads every directory a second time: count skipped entries during the walk.
-- [ ] Measure before/after (20k-file dir, `-l`, `-T` on a real-size repo).
+- [ ] Absolute path computed per entry (`std::path::absolute` → `getcwd`, `fs/entry.rs:30`): compute once per directory and join names. Same place as the canonicalize item.
+- [ ] `status_for_path` walks all ancestors of every entry without a status (`git.rs:34`): pass an "inside ignored dir" flag down per directory, keep a single `get` per entry.
+- [ ] Unbuffered output (one `write` per line): `BufWriter` over `stdout().lock()`, flush before `process::exit` and before writing to stderr.
+- [ ] `-T -l` formats every cell twice (width pass + print pass, `display/tree.rs:148-185`), so owner/group are looked up twice: collect cells once, like the long view.
+- [ ] `matchers.ignore.clone()` deep-copies the `GlobSet` per directory (`fs/walker.rs:165`): `Arc<Gitignore>`.
+- [ ] `HashMap<Column, Cell>` per row in long view, `HashMap` widths in tree: `Vec` indexed by active column.
+- [ ] Name rendering duplicated between grid (`main.rs`) and `Column::Name` (`formatter.rs`); symlink target escaped twice: one `name_cell(entry, show_target)`.
+- [ ] Small per-entry allocations: permission string (10 `String`s), icons (two `to_lowercase` + clone), `colors.rs` `to_string`, `entry.rs` double `to_string_lossy().to_string()`, grid `display_name.clone()`; `-X` allocates the extension on every comparison.
+- [ ] Repository opened twice per run (`gix::discover` + `ThreadSafeRepository::open`): return the repo from `find_repo`.
+- [ ] Measure before/after with the fixtures in `.scratch/perf/` (30k flat, 51k deep tree, repo with ignored `target/`).
 
 ### Polish
 - [ ] Cargo.toml: `rust-version = "1.88"`, `keywords`, `categories`.
