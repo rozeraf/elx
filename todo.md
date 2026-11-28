@@ -23,19 +23,19 @@ Order = order of work. One commit per item (two small related ones may share).
 - [ ] README: say plainly that `alias ls=elx` is not 1:1 (`-u`, `-L`, `-G` differ on purpose).
 
 ### Performance (no asymptotic win possible: listing is Θ(n), sorting already O(n log n); cut per-file work)
-- [ ] Git status lookup canonicalizes the parent dir for every entry: do it once per directory.
+- [x] Git status lookup canonicalizes the parent dir for every entry: do it once per directory.
 - [x] Case-insensitive sort lowercases names on every comparison: compute keys once (`sort_by_cached_key` or precomputed keys).
-- [ ] Hidden summary reads every directory a second time: count skipped entries during the walk.
-- [ ] Absolute path computed per entry (`std::path::absolute` → `getcwd`, `fs/entry.rs:30`): compute once per directory and join names. Same place as the canonicalize item.
-- [ ] `status_for_path` walks all ancestors of every entry without a status (`git.rs:34`): pass an "inside ignored dir" flag down per directory, keep a single `get` per entry.
+- [x] Hidden summary reads every directory a second time: kept as a separate pass (folding it into the walk would mean re-implementing `.ignore` handling), but it now runs on several threads.
+- [x] Absolute path computed per entry (`std::path::absolute` → `getcwd`, `fs/entry.rs:30`): compute once per directory and join names. Same place as the canonicalize item.
+- [x] `status_for_path` walks all ancestors of every entry without a status (`git.rs:34`): pass an "inside ignored dir" flag down per directory, keep a single `get` per entry.
 - [x] Unbuffered output (one `write` per line): `BufWriter` over `stdout().lock()`, flush before `process::exit` and before writing to stderr.
 - [x] `-T -l` formats every cell twice (width pass + print pass, `display/tree.rs:148-185`), so owner/group are looked up twice: collect cells once, like the long view.
-- [ ] `matchers.ignore.clone()` deep-copies the `GlobSet` per directory (`fs/walker.rs:165`): `Arc<Gitignore>`.
+- [x] `matchers.ignore.clone()` deep-copies the `GlobSet` per directory (`fs/walker.rs:165`): `Arc<Gitignore>`.
 - [x] `HashMap<Column, Cell>` per row in long view, `HashMap` widths in tree: `Vec` indexed by active column.
 - [x] Name rendering duplicated between grid (`main.rs`) and `Column::Name` (`formatter.rs`); symlink target escaped twice: one `name_cell(entry, show_target)`.
 - [x] Small per-entry allocations: permission string (10 `String`s), icons (two `to_lowercase` + clone), `colors.rs` `to_string`, `entry.rs` double `to_string_lossy().to_string()`, grid `display_name.clone()`; `-X` allocates the extension on every comparison.
 - [ ] Repository opened twice per run (`gix::discover` + `ThreadSafeRepository::open`): return the repo from `find_repo`.
-- [ ] Parallel walk (`ignore::WalkParallel`), last in this section. Measured on a bare walk (4 cores, SSD): warm cache ×1.8–11, cold cache ×3.2–5.4 vs the current per-level walk; a single sequential builder only helps on warm cache. Needs: tree rebuilt from the unordered stream, collapse/depth via `filter_entry`/`max_depth`, hidden counting per directory, nested-repo statuses computed lazily.
+- [x] Parallel walk (`ignore::WalkParallel`), last in this section. Measured on a bare walk (4 cores, SSD): warm cache ×1.8–11, cold cache ×3.2–5.4 vs the current per-level walk; a single sequential builder only helps on warm cache. Needs: tree rebuilt from the unordered stream, collapse/depth via `filter_entry`/`max_depth`, hidden counting per directory, nested-repo statuses computed lazily.
 - [ ] Measure before/after with the fixtures in `.scratch/perf/` (30k flat, 51k deep tree, repo with ignored `target/`).
 
 ### Polish

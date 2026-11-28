@@ -20,14 +20,18 @@ pub struct Entry {
 
 impl Entry {
     pub fn from_path(path: PathBuf) -> std::io::Result<Self> {
+        // Keep symlinks as hyperlink targets instead of resolving them to their destination.
+        let abs_path = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
+        Self::with_abs_path(path, abs_path)
+    }
+
+    /// The walker knows the absolute path already; `std::path::absolute` costs a `getcwd`.
+    pub fn with_abs_path(path: PathBuf, abs_path: PathBuf) -> std::io::Result<Self> {
         let metadata = std::fs::symlink_metadata(&path)?;
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
-
-        // Keep symlinks as hyperlink targets instead of resolving them to their destination.
-        let abs_path = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
 
         let link_target = if metadata.file_type().is_symlink() {
             std::fs::read_link(&path).ok()

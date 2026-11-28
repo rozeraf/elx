@@ -271,15 +271,20 @@ fn nested_repositories_use_their_own_gitignore() {
     repo.write("inner/kept", "x\n");
     repo.write("inner/gen/out", "x\n");
     repo.write("inner/.gitignore", "gen/\n");
-    let status = repo
+    let init = repo
         .command("git")
         .args(["init", "-q"])
         .current_dir(repo.path().join("inner"))
         .status()
         .unwrap();
-    assert!(status.success());
+    assert!(init.success());
     let output = repo.list(&repo.path(), &["-T"]);
     assert!(output.contains("kept"), "{output}");
+    // Inside the inner repository its own status counts, even when the outer one ignores it.
+    repo.write(".gitignore", "ignored\ncache/\ninner/\n");
+    let tree = repo.list(&repo.path(), &["-T", "-G"]);
+    assert_eq!(status(&tree, "inner"), Some('!'), "{tree}");
+    assert_eq!(status(&tree, "kept"), Some('?'), "{tree}");
     assert!(!output.contains("gen"), "{output}");
     assert!(repo.list(&repo.path(), &["-T", "-G"]).contains("out"));
 }

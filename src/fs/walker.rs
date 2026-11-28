@@ -2,11 +2,12 @@ use crate::config::GitIgnoreMode;
 use crate::fs::entry::Entry;
 use crate::git::{GitStatus, find_repo, get_statuses, status_for_path};
 use anyhow::Result;
-use ignore::WalkBuilder;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use ignore::{WalkBuilder, WalkState};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock, mpsc};
 
 pub struct WalkOptions {
     pub show_hidden: bool,
@@ -61,12 +62,51 @@ pub struct Walker {
     opts: WalkOptions,
 }
 
-/// Per-walk state shared by every directory level.
-struct Matchers {
-    ignore: Gitignore,
+type Statuses = Arc<HashMap<PathBuf, GitStatus>>;
+
+/// Shared by all walker threads.
+struct Shared {
+    root: PathBuf,
+    /// Not resolving symlinks: hyperlinks point at the path as listed.
+    abs_root: PathBuf,
+    /// Resolved: git status is keyed by canonical paths.
+    canon_root: PathBuf,
+    root_statuses: Statuses,
+    /// The listed path is inside an ignored directory.
+    root_ignored: bool,
+    /// Nested repositories met during the walk, by canonical root.
+    nested: RwLock<HashMap<PathBuf, Statuses>>,
+    ignore: Arc<Gitignore>,
     cli_ignore: Gitignore,
     collapse: Gitignore,
     hide_git_ignored: bool,
+    show_hidden: bool,
+    max_depth: usize,
+}
+
+/// Git context of one directory, computed once per directory (and thread) instead of per entry.
+#[derive(Clone)]
+struct DirCtx {
+    canon: PathBuf,
+    statuses: Statuses,
+    /// The directory is ignored or inside an ignored directory.
+    ignored: bool,
+}
+
+/// What a walker thread found. Nearly every message is an `Entry`, so boxing it would only add
+/// an allocation per entry.
+#[allow(clippy::large_enum_variant)]
+enum Found {
+    Entry {
+        parent: PathBuf,
+        entry: Entry,
+        descended: bool,
+    },
+    Failed {
+        parent: PathBuf,
+        name: OsString,
+    },
+    Error,
 }
 
 /// Gitignore semantics: patterns are relative to `root`, later lines win, `!pattern` re-includes.
@@ -78,6 +118,166 @@ pub fn build_matcher(root: &Path, globs: &[String]) -> Result<Gitignore> {
     Ok(builder.build()?)
 }
 
+impl Shared {
+    fn rel<'a>(&self, path: &'a Path) -> &'a Path {
+        path.strip_prefix(&self.root).unwrap_or(path)
+    }
+
+    fn dir_ctx(&self, dir: &Path, cache: &mut HashMap<PathBuf, DirCtx>) -> DirCtx {
+        if let Some(ctx) = cache.get(dir) {
+            return ctx.clone();
+        }
+        let ctx = match dir.parent().filter(|_| dir != self.root) {
+            None => DirCtx {
+                canon: self.canon_root.clone(),
+                statuses: self.root_statuses.clone(),
+                ignored: self.root_ignored,
+            },
+            Some(parent) => {
+                let parent = self.dir_ctx(parent, cache);
+                let canon = self.canon_root.join(self.rel(dir));
+                // The walk does not follow symlinks, so canonical root + relative path is canonical.
+                let own = parent.statuses.get(&canon).copied();
+                let nested = self.nested.read().ok().and_then(|n| n.get(&canon).cloned());
+                match nested {
+                    // Inside a nested repository only its own status counts, even when the
+                    // outer repository ignores the whole directory.
+                    Some(statuses) => DirCtx {
+                        ignored: false,
+                        statuses,
+                        canon,
+                    },
+                    None => DirCtx {
+                        ignored: parent.ignored || own == Some(GitStatus::Ignored),
+                        statuses: parent.statuses,
+                        canon,
+                    },
+                }
+            }
+        };
+        cache.insert(dir.to_path_buf(), ctx.clone());
+        ctx
+    }
+
+    fn status(ctx: &DirCtx, name: &std::ffi::OsStr) -> Option<GitStatus> {
+        ctx.statuses
+            .get(&ctx.canon.join(name))
+            .copied()
+            .or(ctx.ignored.then_some(GitStatus::Ignored))
+    }
+
+    /// One walker callback; runs on many threads at once.
+    fn visit(
+        &self,
+        result: Result<ignore::DirEntry, ignore::Error>,
+        cache: &mut HashMap<PathBuf, DirCtx>,
+        tx: &mpsc::Sender<Found>,
+    ) -> WalkState {
+        let dirent = match result {
+            Ok(dirent) => dirent,
+            Err(err) => {
+                // Like ls: report unreadable entries and keep listing the rest.
+                eprintln!("elx: {err}");
+                let _ = tx.send(Found::Error);
+                return WalkState::Continue;
+            }
+        };
+        let depth = dirent.depth();
+        if depth == 0 {
+            return WalkState::Continue;
+        }
+        let path = dirent.into_path();
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return WalkState::Continue;
+        };
+        let parent = parent.to_path_buf();
+        let abs_path = self.abs_root.join(self.rel(&path));
+        let mut entry = match Entry::with_abs_path(path.clone(), abs_path) {
+            Ok(entry) => entry,
+            Err(err) => {
+                eprintln!("elx: {}: {err}", path.display());
+                let _ = tx.send(Found::Failed {
+                    parent,
+                    name: name.to_os_string(),
+                });
+                return WalkState::Skip;
+            }
+        };
+        let ctx = self.dir_ctx(&parent, cache);
+        entry.git_status = Self::status(&ctx, name);
+        if self.hide_git_ignored && entry.git_status == Some(GitStatus::Ignored) {
+            return WalkState::Skip;
+        }
+
+        let mut descended = false;
+        if entry.metadata.is_dir() && depth < self.max_depth {
+            if self.collapse.matched(&path, true).is_ignore() {
+                entry.collapsed = Some(std::fs::read_dir(&path).map_or(0, |dir| dir.count()));
+            } else {
+                descended = true;
+                // A nested repository (or submodule) has its own .gitignore and status, which the
+                // outer repository's git status does not look into. Registered before its
+                // children are read, which happens only after this callback returns.
+                if path.join(".git").exists()
+                    && let Some(repo) = find_repo(&entry.abs_path)
+                {
+                    let canon = ctx.canon.join(name);
+                    let statuses = get_statuses(&repo, true, std::slice::from_ref(&entry.abs_path));
+                    if let Ok(mut nested) = self.nested.write() {
+                        nested.insert(canon, Arc::new(statuses));
+                    }
+                }
+            }
+        }
+        let _ = tx.send(Found::Entry {
+            parent,
+            entry,
+            descended,
+        });
+        if descended {
+            WalkState::Continue
+        } else {
+            WalkState::Skip
+        }
+    }
+
+    fn count_hidden(
+        &self,
+        dir: &Path,
+        shown: &HashSet<OsString>,
+        failed: &HashSet<OsString>,
+        cache: &mut HashMap<PathBuf, DirCtx>,
+    ) -> HiddenCounts {
+        let mut hidden = HiddenCounts::default();
+        let Ok(read) = std::fs::read_dir(dir) else {
+            return hidden;
+        };
+        let ctx = self.dir_ctx(dir, cache);
+        for dirent in read.flatten() {
+            let name = dirent.file_name();
+            // Unreadable entries were already reported as errors, they are not "hidden".
+            if shown.contains(&name) || failed.contains(&name) {
+                continue;
+            }
+            let entry_path = dirent.path();
+            let is_dir = dirent.file_type().is_ok_and(|t| t.is_dir());
+            if !self.show_hidden && name.as_encoded_bytes().starts_with(b".") {
+                hidden.dotfiles += 1;
+            } else if self.hide_git_ignored && Self::status(&ctx, &name) == Some(GitStatus::Ignored)
+            {
+                hidden.gitignored += 1;
+            } else if self.cli_ignore.matched(&entry_path, is_dir).is_ignore() {
+                hidden.cli_pattern += 1;
+            } else if self.ignore.matched(&entry_path, is_dir).is_ignore() {
+                hidden.pattern += 1;
+            } else {
+                hidden.ignore_files += 1;
+            }
+        }
+        hidden
+    }
+}
+
 impl Walker {
     pub fn new(path: &Path, opts: WalkOptions) -> Self {
         Self {
@@ -87,90 +287,39 @@ impl Walker {
     }
 
     pub fn collect(&self) -> Result<(Vec<Entry>, WalkStats)> {
-        let abs_root = self.path.canonicalize().unwrap_or(self.path.clone());
+        let canon_root = self.path.canonicalize().unwrap_or(self.path.clone());
         // Gitignore is decided by git status rather than by the walker's own .gitignore matching,
         // so tracked files that match a pattern stay visible, as in git.
-        let git_statuses = if let Some(repo_root) = find_repo(&abs_root) {
-            get_statuses(&repo_root, true, std::slice::from_ref(&abs_root))
-        } else {
-            HashMap::new()
+        let root_statuses = match find_repo(&canon_root) {
+            Some(repo) => get_statuses(&repo, true, std::slice::from_ref(&canon_root)),
+            None => HashMap::new(),
         };
         // Listing inside an ignored directory (elx target) shows its contents.
-        let hide_git_ignored = self.opts.git_ignore == GitIgnoreMode::Hide
-            && status_for_path(&git_statuses, &abs_root) != Some(GitStatus::Ignored);
-
-        let matchers = Matchers {
-            ignore: build_matcher(&self.path, &self.opts.ignore_globs)?,
+        let root_ignored = status_for_path(&root_statuses, &canon_root) == Some(GitStatus::Ignored);
+        let shared = Arc::new(Shared {
+            root: self.path.clone(),
+            abs_root: std::path::absolute(&self.path).unwrap_or(self.path.clone()),
+            canon_root,
+            root_statuses: Arc::new(root_statuses),
+            root_ignored,
+            nested: RwLock::new(HashMap::new()),
+            ignore: Arc::new(build_matcher(&self.path, &self.opts.ignore_globs)?),
             cli_ignore: build_matcher(&self.path, &self.opts.cli_ignore_globs)?,
             collapse: build_matcher(&self.path, &self.opts.collapse_globs)?,
-            hide_git_ignored,
-        };
+            hide_git_ignored: self.opts.git_ignore == GitIgnoreMode::Hide && !root_ignored,
+            show_hidden: self.opts.show_hidden,
+            max_depth: self.opts.max_depth,
+        });
 
-        let mut stats = WalkStats::default();
-        let entries = self.collect_at(&self.path, 1, &git_statuses, &matchers, &mut stats);
-        Ok((entries, stats))
-    }
-
-    fn count_hidden(
-        &self,
-        path: &Path,
-        shown: &[Entry],
-        failed: &HashSet<OsString>,
-        git_statuses: &HashMap<PathBuf, GitStatus>,
-        matchers: &Matchers,
-        hidden: &mut HiddenCounts,
-    ) {
-        let Ok(dir) = std::fs::read_dir(path) else {
-            return;
-        };
-        let shown: HashSet<OsString> = shown
-            .iter()
-            .filter_map(|e| e.path.file_name().map(OsString::from))
-            .collect();
-        for dirent in dir.flatten() {
-            let name = dirent.file_name();
-            // Unreadable entries were already reported as errors, they are not "hidden".
-            if shown.contains(&name) || failed.contains(&name) {
-                continue;
-            }
-            let entry_path = dirent.path();
-            let is_dir = dirent.file_type().is_ok_and(|t| t.is_dir());
-            if !self.opts.show_hidden && name.as_encoded_bytes().starts_with(b".") {
-                hidden.dotfiles += 1;
-            } else if matchers.hide_git_ignored
-                && status_for_path(git_statuses, &entry_path) == Some(GitStatus::Ignored)
-            {
-                hidden.gitignored += 1;
-            } else if matchers.cli_ignore.matched(&entry_path, is_dir).is_ignore() {
-                hidden.cli_pattern += 1;
-            } else if matchers.ignore.matched(&entry_path, is_dir).is_ignore() {
-                hidden.pattern += 1;
-            } else {
-                hidden.ignore_files += 1;
-            }
-        }
-    }
-
-    fn collect_at(
-        &self,
-        path: &Path,
-        current_depth: usize,
-        git_statuses: &HashMap<PathBuf, GitStatus>,
-        matchers: &Matchers,
-        stats: &mut WalkStats,
-    ) -> Vec<Entry> {
-        let mut entries = Vec::new();
-        let mut failed = HashSet::new();
-
-        let ignore = matchers.ignore.clone();
-        let mut builder = WalkBuilder::new(path);
+        let ignore = shared.ignore.clone();
+        let mut builder = WalkBuilder::new(&self.path);
         builder
             .hidden(!self.opts.show_hidden)
             .git_ignore(false)
             .git_exclude(false)
             .git_global(false)
             .ignore(self.opts.ignore_files)
-            .max_depth(Some(1))
+            .max_depth(Some(self.opts.max_depth))
             .filter_entry(move |e| {
                 let is_dir = e.file_type().is_some_and(|t| t.is_dir());
                 !ignore.matched(e.path(), is_dir).is_ignore()
@@ -179,80 +328,104 @@ impl Walker {
             builder.add_custom_ignore_filename(".elxignore");
         }
 
-        // Like ls: report unreadable entries and keep listing the rest.
-        for result in builder.build() {
-            let ignore_entry = match result {
-                Ok(e) => e,
-                Err(err) => {
-                    eprintln!("elx: {err}");
-                    stats.errors += 1;
-                    continue;
-                }
-            };
-            let entry_path = ignore_entry.path().to_path_buf();
+        // Several threads walk at once (much faster on large trees, cold cache or not); the tree
+        // is rebuilt from the unordered results below and sorted later anyway.
+        let (tx, rx) = mpsc::channel();
+        builder.build_parallel().run(|| {
+            let shared = shared.clone();
+            let tx = tx.clone();
+            let mut cache = HashMap::new();
+            Box::new(move |result| shared.visit(result, &mut cache, &tx))
+        });
+        drop(tx);
 
-            if entry_path == path {
-                continue;
-            }
-
-            let mut entry = match Entry::from_path(entry_path.clone()) {
-                Ok(e) => e,
-                Err(err) => {
-                    eprintln!("elx: {}: {err}", entry_path.display());
-                    stats.errors += 1;
-                    if let Some(name) = entry_path.file_name() {
-                        failed.insert(name.to_os_string());
+        let mut stats = WalkStats::default();
+        let mut children: HashMap<PathBuf, Vec<Entry>> = HashMap::new();
+        let mut failed: HashMap<PathBuf, HashSet<OsString>> = HashMap::new();
+        let mut descended: HashSet<PathBuf> = HashSet::from([self.path.clone()]);
+        for found in rx {
+            match found {
+                Found::Entry {
+                    parent,
+                    entry,
+                    descended: down,
+                } => {
+                    if down {
+                        descended.insert(entry.path.clone());
                     }
-                    continue;
+                    children.entry(parent).or_default().push(entry);
                 }
-            };
-            entry.git_status = status_for_path(git_statuses, &entry.abs_path);
-            if matchers.hide_git_ignored && entry.git_status == Some(GitStatus::Ignored) {
-                continue;
-            }
-
-            if entry.metadata.is_dir() && current_depth < self.opts.max_depth {
-                if matchers.collapse.matched(&entry_path, true).is_ignore() {
-                    entry.collapsed =
-                        Some(std::fs::read_dir(&entry_path).map_or(0, |dir| dir.count()));
-                } else {
-                    // A nested repository (or submodule) has its own .gitignore and status,
-                    // which the outer repository's git status does not look into.
-                    let nested;
-                    let child_statuses = if entry_path.join(".git").exists() {
-                        nested = find_repo(&entry.abs_path)
-                            .map(|root| {
-                                get_statuses(&root, true, std::slice::from_ref(&entry.abs_path))
-                            })
-                            .unwrap_or_default();
-                        &nested
-                    } else {
-                        git_statuses
-                    };
-                    entry.children = Some(self.collect_at(
-                        &entry_path,
-                        current_depth + 1,
-                        child_statuses,
-                        matchers,
-                        stats,
-                    ));
+                Found::Failed { parent, name } => {
+                    stats.errors += 1;
+                    failed.entry(parent).or_default().insert(name);
                 }
+                Found::Error => stats.errors += 1,
             }
-            entries.push(entry);
         }
 
         if self.opts.count_hidden {
-            self.count_hidden(
-                path,
-                &entries,
-                &failed,
-                git_statuses,
-                matchers,
-                &mut stats.hidden,
-            );
+            stats.hidden = count_all_hidden(&shared, &descended, &children, &failed);
         }
-        entries
+        let entries = attach(&self.path, &mut children, &descended);
+        Ok((entries, stats))
     }
+}
+
+fn attach(
+    dir: &Path,
+    children: &mut HashMap<PathBuf, Vec<Entry>>,
+    descended: &HashSet<PathBuf>,
+) -> Vec<Entry> {
+    let mut list = children.remove(dir).unwrap_or_default();
+    for entry in &mut list {
+        if descended.contains(&entry.path) {
+            entry.children = Some(attach(&entry.path, children, descended));
+        }
+    }
+    list
+}
+
+/// One `read_dir` per walked directory, spread over a few threads like the walk itself.
+fn count_all_hidden(
+    shared: &Shared,
+    descended: &HashSet<PathBuf>,
+    children: &HashMap<PathBuf, Vec<Entry>>,
+    failed: &HashMap<PathBuf, HashSet<OsString>>,
+) -> HiddenCounts {
+    let dirs: Vec<&PathBuf> = descended.iter().collect();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let chunk = dirs.len().div_ceil(threads).max(1);
+    let no_failures = HashSet::new();
+    let mut total = HiddenCounts::default();
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = dirs
+            .chunks(chunk)
+            .map(|dirs| {
+                let no_failures = &no_failures;
+                scope.spawn(move || {
+                    let mut cache = HashMap::new();
+                    let mut counts = HiddenCounts::default();
+                    for dir in dirs {
+                        let shown: HashSet<OsString> = children
+                            .get(*dir)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|e| e.path.file_name().map(OsString::from))
+                            .collect();
+                        let failed = failed.get(*dir).unwrap_or(no_failures);
+                        counts.add(&shared.count_hidden(dir, &shown, failed, &mut cache));
+                    }
+                    counts
+                })
+            })
+            .collect();
+        for worker in workers {
+            if let Ok(counts) = worker.join() {
+                total.add(&counts);
+            }
+        }
+    });
+    total
 }
 
 #[cfg(test)]
