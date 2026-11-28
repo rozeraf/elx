@@ -34,7 +34,7 @@ Order = order of work. One commit per item (two small related ones may share).
 - [x] `HashMap<Column, Cell>` per row in long view, `HashMap` widths in tree: `Vec` indexed by active column.
 - [x] Name rendering duplicated between grid (`main.rs`) and `Column::Name` (`formatter.rs`); symlink target escaped twice: one `name_cell(entry, show_target)`.
 - [x] Small per-entry allocations: permission string (10 `String`s), icons (two `to_lowercase` + clone), `colors.rs` `to_string`, `entry.rs` double `to_string_lossy().to_string()`, grid `display_name.clone()`; `-X` allocates the extension on every comparison.
-- [ ] Repository opened twice per run (`gix::discover` + `ThreadSafeRepository::open`): return the repo from `find_repo`.
+- [x] Repository opened twice per run (`gix::discover` + `ThreadSafeRepository::open`): return the repo from `find_repo`.
 - [x] Parallel walk (`ignore::WalkParallel`), last in this section. Measured on a bare walk (4 cores, SSD): warm cache ×1.8–11, cold cache ×3.2–5.4 vs the current per-level walk; a single sequential builder only helps on warm cache. Needs: tree rebuilt from the unordered stream, collapse/depth via `filter_entry`/`max_depth`, hidden counting per directory, nested-repo statuses computed lazily.
 - [ ] Measure before/after with the fixtures in `.scratch/perf/` (30k flat, 51k deep tree, repo with ignored `target/`).
 

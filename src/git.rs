@@ -1,4 +1,3 @@
-use gix::ThreadSafeRepository;
 use gix::bstr::ByteSlice;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -13,10 +12,8 @@ pub enum GitStatus {
     Ignored,
 }
 
-pub fn find_repo(path: &Path) -> Option<PathBuf> {
-    gix::discover(path)
-        .ok()
-        .map(|repo| repo.path().to_path_buf())
+pub fn find_repo(path: &Path) -> Option<gix::Repository> {
+    gix::discover(path).ok()
 }
 
 /// Resolve parent directories, but never follow the final symlink itself.
@@ -41,7 +38,6 @@ pub fn status_for_path(statuses: &HashMap<PathBuf, GitStatus>, path: &Path) -> O
     })
 }
 
-/// `scope`: absolute paths to report on; git status skips everything else, which matters in big repos.
 /// gix can report one path several times (index vs HEAD, worktree, dirwalk) in no fixed order;
 /// keep the most important status so the result, and whether the entry is hidden, is stable.
 fn insert_status(statuses: &mut HashMap<PathBuf, GitStatus>, path: PathBuf, status: GitStatus) {
@@ -114,17 +110,13 @@ fn mark_ignored_scopes(
     }
 }
 
+/// `scope`: absolute paths to report on; git status skips everything else, which matters in big repos.
 pub fn get_statuses(
-    repo_root: &Path,
+    repo: &gix::Repository,
     include_ignored: bool,
     scope: &[PathBuf],
 ) -> HashMap<PathBuf, GitStatus> {
     let mut statuses = HashMap::new();
-
-    let repo = match ThreadSafeRepository::open(repo_root) {
-        Ok(r) => r.to_thread_local(),
-        Err(_) => return statuses,
-    };
 
     let work_dir = match repo.work_dir() {
         Some(wd) => wd.canonicalize().unwrap_or_else(|_| wd.to_path_buf()),
@@ -231,7 +223,7 @@ pub fn get_statuses(
     // With a pathspec inside an ignored directory, gix emits nothing for it, so check the scope paths
     // and their parents against the exclude rules directly (untracked ones only, as git does).
     if include_ignored {
-        mark_ignored_scopes(&repo, &work_dir, scope, &mut statuses);
+        mark_ignored_scopes(repo, &work_dir, scope, &mut statuses);
     }
 
     let mut directories = HashMap::new();

@@ -170,17 +170,21 @@ fn main() -> Result<()> {
 
 /// One git status run per repository, limited to the given files.
 fn add_file_statuses(files: &mut [fs::entry::Entry]) {
-    let mut by_repo: std::collections::HashMap<std::path::PathBuf, Vec<usize>> =
+    let mut by_repo: std::collections::HashMap<std::path::PathBuf, (gix::Repository, Vec<usize>)> =
         std::collections::HashMap::new();
     for (i, entry) in files.iter().enumerate() {
         let status_path = git::status_path(&entry.abs_path);
-        if let Some(repo_root) = status_path.parent().and_then(git::find_repo) {
-            by_repo.entry(repo_root).or_default().push(i);
+        if let Some(repo) = status_path.parent().and_then(git::find_repo) {
+            by_repo
+                .entry(repo.git_dir().to_path_buf())
+                .or_insert_with(|| (repo, Vec::new()))
+                .1
+                .push(i);
         }
     }
-    for (repo_root, indices) in by_repo {
+    for (repo, indices) in by_repo.into_values() {
         let scope: Vec<_> = indices.iter().map(|&i| files[i].abs_path.clone()).collect();
-        let statuses = git::get_statuses(&repo_root, true, &scope);
+        let statuses = git::get_statuses(&repo, true, &scope);
         for i in indices {
             files[i].git_status = git::status_for_path(&statuses, &files[i].abs_path);
         }
