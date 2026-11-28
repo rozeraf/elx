@@ -1,7 +1,9 @@
 use crate::display::Column;
 use figment::{
     Figment,
-    providers::{Env, Format, Toml},
+    error::Kind,
+    providers::{Env, Format, Serialized, Toml},
+    value::Value,
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -297,20 +299,94 @@ fn default_true() -> bool {
     true
 }
 
+/// Top-level config keys; environment variables are only read for these.
+const TOP_LEVEL_KEYS: &[&str] = &[
+    "schema_version",
+    "icons",
+    "color",
+    "hyperlinks",
+    "git_ignore",
+    "ignore",
+    "collapse",
+    "show_hidden_summary",
+    "classify",
+    "depth",
+    "long",
+    "when_not_tty",
+    "sort",
+    "all",
+    "tree",
+];
+
+fn remove_key(value: &mut Value, path: &[String]) -> bool {
+    let Some((last, parents)) = path.split_last() else {
+        return false;
+    };
+    let mut dict = match value {
+        Value::Dict(_, dict) => dict,
+        _ => return false,
+    };
+    for key in parents {
+        dict = match dict.get_mut(key) {
+            Some(Value::Dict(_, inner)) => inner,
+            _ => return false,
+        };
+    }
+    dict.remove(last).is_some()
+}
+
 impl Config {
     pub fn load() -> Self {
-        let config_path = Self::get_config_path();
+        // ELX_LONG__HEADERS=false sets long.headers. Unrelated ELX_* variables are not ours: skip them.
+        let env = Env::prefixed("ELX_").split("__").filter(|key| {
+            // The filter may see the key before or after the "__" split.
+            let top = key.as_str().split("__").next().unwrap_or_default();
+            let top = top.split('.').next().unwrap_or_default();
+            // Keys are only lowercased after this filter runs.
+            TOP_LEVEL_KEYS.iter().any(|k| k.eq_ignore_ascii_case(top))
+        });
+        let figment = Figment::new()
+            .merge(Toml::file(Self::get_config_path()))
+            .merge(env);
+        let (config, problems) = Self::from_figment(figment);
+        for problem in problems {
+            eprintln!("elx: config: {problem}");
+        }
+        config
+    }
 
-        Figment::new()
-            .merge(Toml::file(config_path))
-            .merge(Env::prefixed("ELX_"))
-            .extract()
-            .unwrap_or_else(|e| {
-                // Listing still works (exit status unaffected), but every setting is lost: say so.
-                eprintln!("elx: config error: {e}");
-                eprintln!("elx: all settings ignored, using built-in defaults");
-                Config::default()
-            })
+    /// A bad or unknown key (a typo, or a key from a newer elx) is reported and dropped; the rest
+    /// of the config still applies. Only an unparsable file falls back to the built-in defaults.
+    fn from_figment(figment: Figment) -> (Self, Vec<String>) {
+        let mut problems = Vec::new();
+        let mut value: Value = match figment.extract() {
+            Ok(value) => value,
+            Err(error) => {
+                problems.push(format!("{error}; using built-in defaults"));
+                return (Self::default(), problems);
+            }
+        };
+        // Each pass removes at least one key, so this terminates; the bound is only a safety net.
+        for _ in 0..256 {
+            let errors = match Figment::from(Serialized::defaults(&value)).extract::<Config>() {
+                Ok(config) => return (config, problems),
+                Err(errors) => errors,
+            };
+            let mut removed = false;
+            for error in errors {
+                let key = error.path.join(".");
+                problems.push(match &error.kind {
+                    Kind::UnknownField(..) => format!("unknown key `{key}` ignored"),
+                    kind => format!("`{key}`: {kind}; key ignored"),
+                });
+                removed |= remove_key(&mut value, &error.path);
+            }
+            if !removed {
+                break;
+            }
+        }
+        problems.push("using built-in defaults".to_string());
+        (Self::default(), problems)
     }
 
     pub fn get_config_path() -> PathBuf {
@@ -432,6 +508,7 @@ mod tests {
     use figment::{
         Figment,
         providers::{Format, Toml},
+        value::Value,
     };
 
     fn parse(toml: &str) -> Config {
@@ -466,6 +543,46 @@ mod tests {
         let result: Result<Config, _> = Figment::from(Toml::string("depth = 0")).extract();
         assert!(result.is_err());
         assert_eq!(parse("depth = 2").depth.map(|d| d.get()), Some(2));
+    }
+
+    fn load(toml: &str) -> (Config, Vec<String>) {
+        Config::from_figment(Figment::from(Toml::string(toml)))
+    }
+
+    #[test]
+    fn bad_and_unknown_keys_are_dropped_and_the_rest_applies() {
+        let (config, problems) = load(
+            "icons = false\nicns = true\ndepth = 0\n[long]\nheaders = \"no\"\nfuture = 1\n[tree]\ngit_ignore = \"dim\"\n",
+        );
+        assert!(!config.icons);
+        assert!(config.depth.is_none());
+        assert!(config.long.headers, "bad value falls back to the default");
+        assert_eq!(config.tree.git_ignore, Some(GitIgnoreMode::Dim));
+        let text = problems.join("\n");
+        for key in ["icns", "depth", "long.headers", "long.future"] {
+            assert!(
+                text.contains(&format!("`{key}`")),
+                "{key} missing in {text}"
+            );
+        }
+        assert!(!text.contains("built-in defaults"), "{text}");
+    }
+
+    #[test]
+    fn unparsable_file_falls_back_to_defaults() {
+        let (config, problems) = load("icons = \n");
+        assert!(config.icons);
+        assert!(problems[0].contains("built-in defaults"), "{problems:?}");
+    }
+
+    #[test]
+    fn top_level_keys_match_the_config_struct() {
+        let Value::Dict(_, dict) = Value::serialize(Config::default()).unwrap() else {
+            panic!("config is not a table");
+        };
+        for key in dict.keys() {
+            assert!(super::TOP_LEVEL_KEYS.contains(&key.as_str()), "{key}");
+        }
     }
 
     #[test]

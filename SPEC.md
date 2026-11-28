@@ -118,20 +118,25 @@ Among `-t -S -X -v -U --sort`, the last one on the command line wins.
 
 1. Built-in defaults.
 2. `$XDG_CONFIG_HOME/elx/config.toml` (usually `~/.config/elx/config.toml`).
-3. Environment variables `ELX_<KEY>` for top-level keys only, e.g. `ELX_ICONS=false`,
-   `ELX_SHOW_HIDDEN_SUMMARY=false`. Nested tables cannot be set this way.
+3. Environment variables `ELX_<KEY>`, e.g. `ELX_ICONS=false`; `__` separates nested keys, so
+   `ELX_LONG__HEADERS=false` sets `[long] headers`. Variables whose first part is not a config key
+   (`ELX_FOO`) are ignored.
 4. Mode sections, in this order, each only when its mode is active:
    `[long]` (`-l`), `[all]` (`-a`/`-u`), `[tree]` (`-T`/`-L`), `[when_not_tty]` (stdout is not a
    terminal).
    A key set in a section replaces the value from the previous layer; unset keys inherit.
 5. Command-line flags, which always win.
 
-A config that fails to parse (syntax error, unknown key, wrong type) prints
-`elx: config error: ...` and `elx: all settings ignored, using built-in defaults` on stderr, and
-elx continues with built-in defaults for the whole config, not just the bad key. The listing and
-the exit status are unaffected (0 if nothing else failed), so a broken config does not break
-scripts or prompts that call elx. All tables reject unknown keys, so a typo, or a config written
-for a newer elx (e.g. a key added in a later version), triggers this.
+Problems in the config are reported on stderr as `elx: config: ...` and only the affected key is
+dropped; the rest of the config still applies:
+
+- an unknown key (a typo, or a key added in a newer elx): `unknown key `x` ignored`;
+- a key with a bad value (wrong type, `depth = 0`): the error, then `key ignored`; the key falls back
+  to its built-in default.
+
+Only a file that cannot be parsed at all (TOML syntax error) falls back to the built-in defaults
+for everything. None of this affects the listing or the exit status, so a broken config does not
+break scripts or prompts that call elx.
 
 ### 4.2 Top-level keys
 
