@@ -19,7 +19,6 @@ use fs::walker::{HiddenCounts, WalkOptions, Walker};
 use sort::{SortOptions, sort_entries};
 use std::io::Write;
 use theme::Theme;
-use unicode_width::UnicodeWidthStr;
 
 fn main() -> Result<()> {
     // Rust ignores SIGPIPE, so `elx | head` would panic in println!. Die quietly like ls instead.
@@ -429,46 +428,10 @@ fn render_entries(
         let grid_entries: Vec<GridEntry> = entries
             .iter()
             .map(|entry| {
-                let icon_str = if !options.icons {
-                    "".to_string()
-                } else {
-                    theme.icons.get_icon(&entry.path, entry.metadata.is_dir())
-                };
-
-                let icon_width = if icon_str.is_empty() {
-                    0
-                } else {
-                    icon_str.width() + 1
-                };
-
-                let icon = if icon_str.is_empty() {
-                    "".to_string()
-                } else {
-                    format!("{} ", icon_str)
-                };
-
-                let safe_name = display::formatter::escape_terminal_text(&entry.name);
-                let name = display::formatter::colored_name(theme, options, entry, &safe_name);
-
-                let suffix = if options.classify {
-                    display::formatter::classify_suffix(entry)
-                } else {
-                    ""
-                };
-                let suffix_width = suffix.len();
-
-                use display::formatter::{file_uri, should_hyperlink, wrap_hyperlink};
-
-                let display_name = if should_hyperlink(options, entry) {
-                    let uri = file_uri(&entry.abs_path);
-                    wrap_hyperlink(&uri, &format!("{}{}{}", icon, name, suffix))
-                } else {
-                    format!("{}{}{}", icon, name, suffix)
-                };
-
+                let cell = display::formatter::name_cell(theme, options, entry, false);
                 GridEntry {
-                    display_name,
-                    display_width: icon_width + safe_name.width() + suffix_width,
+                    display_name: cell.content,
+                    display_width: cell.width,
                 }
             })
             .collect();

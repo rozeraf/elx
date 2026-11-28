@@ -291,69 +291,50 @@ impl<'a> ColumnFormatter<'a> {
                 };
                 Cell { content, width: 1 }
             }
-            Column::Name => {
-                let icon_str = if !self.options.icons {
-                    "".to_string()
-                } else {
-                    self.theme
-                        .icons
-                        .get_icon(&entry.path, entry.metadata.is_dir())
-                };
-
-                let icon_width = if icon_str.is_empty() {
-                    0
-                } else {
-                    icon_str.width() + 1
-                };
-                let icon = if icon_str.is_empty() {
-                    "".to_string()
-                } else {
-                    format!("{} ", icon_str)
-                };
-
-                let safe_name = escape_terminal_text(&entry.name);
-                let name = colored_name(self.theme, self.options, entry, &safe_name);
-
-                let suffix = if self.options.classify && entry.link_target.is_none() {
-                    classify_suffix(entry)
-                } else {
-                    ""
-                };
-                let suffix_width = suffix.len();
-
-                let target = if let Some(t) = &entry.link_target {
-                    let target_name = escape_terminal_text(&t.to_string_lossy());
-                    if !self.options.color {
-                        format!(" -> {}", target_name)
-                    } else {
-                        format!(" -> {}", target_name.with(Color::Cyan))
-                    }
-                } else {
-                    "".to_string()
-                };
-
-                let target_width = if let Some(t) = &entry.link_target {
-                    escape_terminal_text(&t.to_string_lossy()).width() + 4
-                } else {
-                    0
-                };
-
-                let content = format!("{}{}{}{}", icon, name, suffix, target);
-
-                let content = if should_hyperlink(self.options, entry) {
-                    let uri = file_uri(&entry.abs_path);
-                    wrap_hyperlink(&uri, &content)
-                } else {
-                    content
-                };
-
-                Cell {
-                    content,
-                    width: icon_width + safe_name.width() + suffix_width + target_width,
-                }
-            }
+            Column::Name => name_cell(self.theme, self.options, entry, true),
         }
     }
+}
+
+/// Icon, colored name, classify suffix and (with `show_target`) ` -> target`, hyperlinked as a whole.
+/// Grid view passes `show_target = false`; long and tree views show symlink targets.
+pub(crate) fn name_cell(
+    theme: &Theme,
+    options: &DisplayOptions,
+    entry: &Entry,
+    show_target: bool,
+) -> Cell {
+    use std::fmt::Write;
+    let mut content = String::new();
+    let mut width = 0;
+    if options.icons {
+        let icon = theme.icons.get_icon(&entry.path, entry.metadata.is_dir());
+        let _ = write!(content, "{icon} ");
+        width += icon.width() + 1;
+    }
+    let safe_name = escape_terminal_text(&entry.name);
+    width += safe_name.width();
+    content.push_str(&colored_name(theme, options, entry, &safe_name));
+    let target = entry.link_target.as_ref().filter(|_| show_target);
+    // Like ls -lF: a symlink shown with its target gets no indicator.
+    if options.classify && target.is_none() {
+        let suffix = classify_suffix(entry);
+        content.push_str(suffix);
+        width += suffix.len();
+    }
+    if let Some(target) = target {
+        let target = escape_terminal_text(&target.to_string_lossy());
+        width += target.width() + 4;
+        if options.color {
+            let _ = write!(content, " -> {}", target.with(Color::Cyan));
+        } else {
+            let _ = write!(content, " -> {target}");
+        }
+    }
+    if should_hyperlink(options, entry) {
+        content = wrap_hyperlink(&file_uri(&entry.abs_path), &content);
+    }
+    Cell { content, width }
 }
 
 fn format_permissions(mode: u32) -> String {
@@ -386,10 +367,10 @@ fn format_permissions(mode: u32) -> String {
 }
 
 fn format_permissions_colored(mode: u32) -> String {
-    format_permissions(mode)
-        .chars()
-        .enumerate()
-        .map(|(i, ch)| {
+    use std::fmt::Write;
+    let mut out = String::with_capacity(160);
+    for (i, ch) in format_permissions(mode).chars().enumerate() {
+        {
             // Position 0 is the file type, where 's' means socket, not setuid.
             let color = match (i, ch) {
                 (0, 'd') => Color::Blue,
@@ -404,9 +385,10 @@ fn format_permissions_colored(mode: u32) -> String {
                 (_, 'T') => Color::DarkCyan,
                 _ => Color::Grey,
             };
-            ch.with(color).to_string()
-        })
-        .collect()
+            let _ = write!(out, "{}", ch.with(color));
+        }
+    }
+    out
 }
 
 /// Like ls: entries older than six months or from the future show the year instead of the time.

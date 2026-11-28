@@ -36,30 +36,22 @@ impl IconManager {
         (icons_by_name, icons_by_extension)
     }
 
-    pub fn get_icon(&self, path: &Path, is_dir: bool) -> String {
+    pub fn get_icon(&self, path: &Path, is_dir: bool) -> &str {
         if is_dir {
-            return "\u{f115}".to_string(); // Default directory icon
+            return "\u{f115}"; // Default directory icon
         }
-
         let name = path
             .file_name()
-            .map(|n| n.to_string_lossy().to_string().to_lowercase())
+            .map(|n| n.to_string_lossy().to_lowercase())
             .unwrap_or_default();
-
         if let Some(icon) = self.icons_by_name.get(&name) {
-            return icon.clone();
+            return icon;
         }
-
-        let extension = path
-            .extension()
-            .map(|e| e.to_string_lossy().to_string().to_lowercase())
-            .unwrap_or_default();
-
-        if let Some(icon) = self.icons_by_extension.get(&extension) {
-            return icon.clone();
+        let extension = Path::new(&name).extension().and_then(|e| e.to_str());
+        if let Some(icon) = extension.and_then(|e| self.icons_by_extension.get(e)) {
+            return icon;
         }
-
-        "\u{f016}".to_string() // Default file icon
+        "\u{f016}" // Default file icon
     }
 }
 

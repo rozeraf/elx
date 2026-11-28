@@ -23,7 +23,7 @@ impl Entry {
         let metadata = std::fs::symlink_metadata(&path)?;
         let name = path
             .file_name()
-            .map(|n| n.to_string_lossy().to_string())
+            .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| path.display().to_string());
 
         // Keep symlinks as hyperlink targets instead of resolving them to their destination.

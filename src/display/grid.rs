@@ -19,7 +19,7 @@ pub fn render(options: GridOptions) -> String {
         return options
             .entries
             .iter()
-            .map(|e| e.display_name.clone())
+            .map(|e| e.display_name.as_str())
             .collect::<Vec<_>>()
             .join("\n")
             + "\n";
@@ -36,7 +36,7 @@ pub fn render(options: GridOptions) -> String {
         return options
             .entries
             .iter()
-            .map(|e| e.display_name.clone())
+            .map(|e| e.display_name.as_str())
             .collect::<Vec<_>>()
             .join("  ")
             + "\n";
