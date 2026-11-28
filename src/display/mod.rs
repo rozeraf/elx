@@ -7,7 +7,7 @@ pub use formatter::{Cell, Column, ColumnFormatter};
 
 use crate::cli::Cli;
 use crate::config::{
-    Config, GitIgnoreMode, GroupDirs, HyperlinkConfig, ModeOverrides, PermissionsFormat,
+    Config, GitIgnoreMode, GroupDirs, HyperlinkConfig, ModeOverrides, PermissionsFormat, When,
 };
 use std::io::{IsTerminal, stderr, stdout};
 use terminal_size::{Width, terminal_size};
@@ -17,6 +17,26 @@ pub fn get_terminal_width() -> usize {
         w as usize
     } else {
         80
+    }
+}
+
+/// What the output is connected to; passed in so the layering can be tested.
+pub struct Terminal {
+    pub is_tty: bool,
+    pub no_color: bool,
+    pub dumb: bool,
+    /// Called only when icons are `auto` on a terminal: it scans the font directories.
+    pub nerd_font: fn() -> bool,
+}
+
+impl Terminal {
+    fn detect() -> Self {
+        Self {
+            is_tty: stdout().is_terminal(),
+            no_color: std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()),
+            dumb: std::env::var_os("TERM").is_some_and(|t| t == "dumb"),
+            nerd_font: crate::theme::icons::nerd_font_installed,
+        }
     }
 }
 
@@ -41,7 +61,7 @@ pub struct DisplayOptions {
 
 impl DisplayOptions {
     pub fn new(config: &Config, cli: &Cli) -> Self {
-        let mut options = Self::build(config, cli, stdout().is_terminal());
+        let mut options = Self::build_for(config, cli, &Terminal::detect());
         // Piped output still says what it left out, on stderr, as long as someone is watching it.
         if config.show_hidden_summary && !stdout().is_terminal() && stderr().is_terminal() {
             options.hidden_summary = true;
@@ -49,7 +69,19 @@ impl DisplayOptions {
         options
     }
 
+    #[cfg(test)]
     fn build(config: &Config, cli: &Cli, is_tty: bool) -> Self {
+        let term = Terminal {
+            is_tty,
+            no_color: false,
+            dumb: false,
+            nerd_font: || true,
+        };
+        Self::build_for(config, cli, &term)
+    }
+
+    fn build_for(config: &Config, cli: &Cli, term: &Terminal) -> Self {
+        let is_tty = term.is_tty;
         // Layers: config, [long], [all], [tree], [when_not_tty], then explicit CLI flags (which always win).
         let mut icons = config.icons;
         let mut color = config.color;
@@ -85,19 +117,25 @@ impl DisplayOptions {
             }
         }
 
-        if !is_tty {
-            hyperlinks.enabled = false;
-        }
-
-        if let Some(i) = cli.icons_overridden() {
-            icons = i;
-        }
-        if let Some(c) = cli.color_overridden() {
-            color = c;
-        }
-        if let Some(h) = cli.hyperlinks_overridden() {
-            hyperlinks.enabled = h;
-        }
+        // An explicit always/never wins over everything; auto and the config value are checked
+        // against the terminal. NO_COLOR only affects colors, per no-color.org.
+        let icons = match cli.icons_overridden().unwrap_or(icons) {
+            When::Always => true,
+            When::Never => false,
+            When::Auto => term.is_tty && !term.dumb && (term.nerd_font)(),
+        };
+        let color = match cli.color_overridden() {
+            Some(When::Always) => true,
+            Some(When::Never) => false,
+            Some(When::Auto) => term.is_tty && !term.no_color && !term.dumb,
+            None => color && !term.no_color && !term.dumb,
+        };
+        hyperlinks.enabled = match cli.hyperlinks_overridden() {
+            Some(When::Always) => true,
+            Some(When::Never) => false,
+            Some(When::Auto) => term.is_tty && !term.dumb,
+            None => hyperlinks.enabled && term.is_tty && !term.dumb,
+        };
         if cli.classify {
             classify = true;
         }
@@ -164,7 +202,7 @@ impl DisplayOptions {
 mod tests {
     use super::DisplayOptions;
     use crate::cli::Cli;
-    use crate::config::{Config, GitIgnoreMode, ModeOverrides};
+    use crate::config::{Config, GitIgnoreMode, ModeOverrides, When};
     use clap::Parser;
 
     fn config() -> Config {
@@ -238,7 +276,7 @@ mod tests {
     fn non_tty_section_inherits_unset_keys() {
         let mut cfg = config();
         cfg.when_not_tty = ModeOverrides {
-            icons: Some(false),
+            icons: Some(When::Never),
             ..Default::default()
         };
         let cli = Cli::try_parse_from(["elx"]).unwrap();
@@ -316,6 +354,72 @@ mod tests {
         assert_eq!(build(&["-lT"]), GroupDirs::Last);
         assert_eq!(build(&["-lT", "--dirs-first"]), GroupDirs::First);
         assert_eq!(build(&["-l", "--dirs-last"]), GroupDirs::Last);
+    }
+
+    #[test]
+    fn terminal_decides_auto_and_unset_values() {
+        use super::Terminal;
+        let build = |args: &[&str], term: Terminal| {
+            let cli =
+                Cli::try_parse_from(std::iter::once("elx").chain(args.iter().copied())).unwrap();
+            DisplayOptions::build_for(&Config::default(), &cli, &term)
+        };
+        let tty = || Terminal {
+            is_tty: true,
+            no_color: false,
+            dumb: false,
+            nerd_font: || true,
+        };
+        let o = build(&[], tty());
+        assert!(o.icons && o.color && o.hyperlinks.enabled);
+        let o = build(
+            &[],
+            Terminal {
+                nerd_font: || false,
+                ..tty()
+            },
+        );
+        assert!(!o.icons, "no Nerd Font, no icons");
+        let o = build(
+            &[],
+            Terminal {
+                no_color: true,
+                ..tty()
+            },
+        );
+        assert!(!o.color && o.icons, "NO_COLOR only turns colors off");
+        assert!(
+            build(
+                &["--color"],
+                Terminal {
+                    no_color: true,
+                    ..tty()
+                }
+            )
+            .color
+        );
+        let o = build(
+            &[],
+            Terminal {
+                dumb: true,
+                ..tty()
+            },
+        );
+        assert!(!o.color && !o.icons && !o.hyperlinks.enabled);
+        let pipe = || Terminal {
+            is_tty: false,
+            ..tty()
+        };
+        let o = build(&["--color=auto", "--icons=auto"], pipe());
+        assert!(!o.color && !o.icons);
+        let o = build(
+            &["--color=always", "--icons", "--hyperlinks=always"],
+            pipe(),
+        );
+        assert!(o.color && o.icons && o.hyperlinks.enabled);
+        let o = build(&["--color", "--no-color"], tty());
+        assert!(!o.color, "the later flag wins");
+        assert!(!build(&["--icons=never"], tty()).icons);
     }
 
     #[test]

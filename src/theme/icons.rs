@@ -62,3 +62,39 @@ impl IconManager {
         "\u{f016}".to_string() // Default file icon
     }
 }
+
+/// Whether a Nerd Font is installed: the terminal's font cannot be queried, so this is the best
+/// guess. Nerd Fonts files are named `*NerdFont*` (e.g. `JetBrainsMonoNerdFont-Regular.ttf`).
+pub fn nerd_font_installed() -> bool {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| home.as_ref().map(|h| h.join(".local/share")));
+    let mut dirs = vec![
+        std::path::PathBuf::from("/usr/share/fonts"),
+        std::path::PathBuf::from("/usr/local/share/fonts"),
+    ];
+    dirs.extend(data_home.map(|d| d.join("fonts")));
+    dirs.extend(home.map(|h| h.join(".fonts")));
+    dirs.iter().any(|dir| contains_nerd_font(dir, 4))
+}
+
+fn contains_nerd_font(dir: &std::path::Path, depth: usize) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.contains("NerdFont") || name.contains("Nerd Font") {
+            return true;
+        }
+        if depth > 0
+            && entry.file_type().is_ok_and(|t| t.is_dir())
+            && contains_nerd_font(&entry.path(), depth - 1)
+        {
+            return true;
+        }
+    }
+    false
+}

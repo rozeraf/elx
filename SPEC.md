@@ -62,9 +62,12 @@ are not affected by an `ls` alias.
 
 | Flag | Effect |
 |---|---|
-| `--no-icons` | No icons. |
-| `--no-color` | No colors (no ANSI styling at all). |
-| `--no-hyperlinks` | No OSC 8 hyperlinks. |
+| `--color[=WHEN]`, `--no-color` | Colors: `always` (also bare `--color`), `never` (= `--no-color`), `auto`: only on a terminal, not with a non-empty `NO_COLOR` or `TERM=dumb`. Without the flag the config value applies, still subject to `NO_COLOR` and `TERM=dumb`. |
+| `--icons[=WHEN]`, `--no-icons` | Icons: `always`, `never`, `auto`: on a terminal (not `TERM=dumb`) when a Nerd Font is installed, i.e. a file named `*NerdFont*` exists under `/usr/share/fonts`, `/usr/local/share/fonts`, `$XDG_DATA_HOME/fonts` or `~/.fonts`. The terminal's actual font cannot be detected; set `never` if it is not a Nerd Font. |
+| `--hyperlinks[=WHEN]`, `--no-hyperlinks` | OSC 8 hyperlinks: `always`, `never`, `auto`: on a terminal that is not `TERM=dumb`. |
+
+WHEN values need `=` (`--color=never`), so a following path is never taken as a value. The later
+of `--x` and `--no-x` wins.
 | `-F`, `--classify` | Append an indicator like `ls -F`: `/` directory, `@` symlink, `*` executable file, `\|` FIFO, `=` socket. A symlink shown with `-> target` (long and tree views) gets none, like `ls -lF`; a symlink to a directory gets `@`, not `/`. |
 | `-o`, `--octal` | Permissions column in octal (`0755`). Overrides `long.permissions_format`. |
 
@@ -130,7 +133,7 @@ Among `-t -S -X -v -U --sort`, the last one on the command line wins.
 Problems in the config are reported on stderr as `elx: config: ...` and only the affected key is
 dropped; the rest of the config still applies:
 
-- an unknown key (a typo, or a key added in a newer elx): `unknown key `x` ignored`;
+- an unknown key (a typo, or a key added in a newer elx) is reported as unknown and ignored;
 - a key with a bad value (wrong type, `depth = 0`): the error, then `key ignored`; the key falls back
   to its built-in default.
 
@@ -142,7 +145,7 @@ break scripts or prompts that call elx.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `icons` | bool | `true` | Nerd Font icons before names. |
+| `icons` | `"auto"\|"always"\|"never"` or bool | `"auto"` | Nerd Font icons before names (see `--icons`); `true` = always, `false` = never. |
 | `color` | bool | `true` | ANSI colors. |
 | `classify` | bool | `false` | Indicators as `-F`. |
 | `git_ignore` | `"hide"\|"dim"\|"show"` or bool | `"hide"` | Gitignored entries; `true` = `hide`, `false` = `show` (pre-0.2 format). |

@@ -1,4 +1,9 @@
-use crate::config::{GitIgnoreMode, SortKey};
+use crate::config::{GitIgnoreMode, SortKey, When};
+
+/// `--x[=WHEN]` and `--no-x` override each other; the later one is the one that is set.
+fn when(flag: Option<When>, no: bool) -> Option<When> {
+    if no { Some(When::Never) } else { flag }
+}
 use clap::Parser;
 
 #[derive(Parser, Debug)]
@@ -46,25 +51,25 @@ pub struct Cli {
     #[arg(long, overrides_with = "icons")]
     pub no_icons: bool,
 
-    /// Display icons (overrides config)
-    #[arg(long, overrides_with = "no_icons", hide = true)]
-    pub icons: bool,
+    /// Icons: auto (Nerd Font installed and a terminal), always, never
+    #[arg(long, value_name = "WHEN", num_args = 0..=1, require_equals = true, default_missing_value = "always", overrides_with = "no_icons")]
+    pub icons: Option<When>,
 
     /// Do not use colors in output
     #[arg(long, overrides_with = "color")]
     pub no_color: bool,
 
-    /// Use colors in output (overrides config)
-    #[arg(long, overrides_with = "no_color", hide = true)]
-    pub color: bool,
+    /// Colors: auto (a terminal, no NO_COLOR, TERM not dumb), always, never
+    #[arg(long, value_name = "WHEN", num_args = 0..=1, require_equals = true, default_missing_value = "always", overrides_with = "no_color")]
+    pub color: Option<When>,
 
     /// Do not use hyperlinks in output
     #[arg(long, overrides_with = "hyperlinks")]
     pub no_hyperlinks: bool,
 
-    /// Use hyperlinks in output (overrides config)
-    #[arg(long, overrides_with = "no_hyperlinks", hide = true)]
-    pub hyperlinks: bool,
+    /// Hyperlinks (OSC 8): auto (a terminal, TERM not dumb), always, never
+    #[arg(long, value_name = "WHEN", num_args = 0..=1, require_equals = true, default_missing_value = "always", overrides_with = "no_hyperlinks")]
+    pub hyperlinks: Option<When>,
 
     /// Append indicator (one of /@*|=) to entries, like ls -F
     #[arg(short = 'F', long)]
@@ -202,34 +207,16 @@ impl Cli {
         self.all > 0 || self.unrestricted()
     }
 
-    pub fn icons_overridden(&self) -> Option<bool> {
-        if self.icons {
-            Some(true)
-        } else if self.no_icons {
-            Some(false)
-        } else {
-            None
-        }
+    pub fn icons_overridden(&self) -> Option<When> {
+        when(self.icons, self.no_icons)
     }
 
-    pub fn color_overridden(&self) -> Option<bool> {
-        if self.color {
-            Some(true)
-        } else if self.no_color {
-            Some(false)
-        } else {
-            None
-        }
+    pub fn color_overridden(&self) -> Option<When> {
+        when(self.color, self.no_color)
     }
 
-    pub fn hyperlinks_overridden(&self) -> Option<bool> {
-        if self.hyperlinks {
-            Some(true)
-        } else if self.no_hyperlinks {
-            Some(false)
-        } else {
-            None
-        }
+    pub fn hyperlinks_overridden(&self) -> Option<When> {
+        when(self.hyperlinks, self.no_hyperlinks)
     }
 
     /// Returns the sort key and whether it forces reverse (`-t`, `-S` list newest/largest first).

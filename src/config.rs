@@ -102,8 +102,8 @@ pub struct Config {
     /// Written by v0.1.x `--init-config`; accepted and ignored so those configs keep loading.
     #[serde(default, rename = "schema_version", skip_serializing)]
     pub _schema_version: Option<u32>,
-    #[serde(default = "default_true")]
-    pub icons: bool,
+    #[serde(default)]
+    pub icons: When,
     #[serde(default = "default_true")]
     pub color: bool,
     #[serde(default)]
@@ -136,7 +136,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             _schema_version: None,
-            icons: true,
+            icons: When::Auto,
             color: true,
             hyperlinks: HyperlinkConfig::default(),
             git_ignore: GitIgnoreMode::Hide,
@@ -191,6 +191,42 @@ impl From<GitIgnoreValue> for GitIgnoreMode {
     }
 }
 
+/// `auto`: decided from the terminal (TTY, `NO_COLOR`, `TERM=dumb`, an installed Nerd Font).
+#[derive(Deserialize, Serialize, Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
+#[serde(rename_all = "snake_case", from = "WhenValue")]
+pub enum When {
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
+/// Also accepts a boolean: `true` = always, `false` = never (the pre-0.4 form of `icons`).
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum WhenValue {
+    Bool(bool),
+    Name(WhenName),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum WhenName {
+    Auto,
+    Always,
+    Never,
+}
+
+impl From<WhenValue> for When {
+    fn from(value: WhenValue) -> Self {
+        match value {
+            WhenValue::Name(WhenName::Auto) => Self::Auto,
+            WhenValue::Bool(true) | WhenValue::Name(WhenName::Always) => Self::Always,
+            WhenValue::Bool(false) | WhenValue::Name(WhenName::Never) => Self::Never,
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize, Debug, Clone, Copy, PartialEq, Default, clap::ValueEnum)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionsFormat {
@@ -214,7 +250,7 @@ pub struct LongConfig {
     pub permissions_format: PermissionsFormat,
     // [long] is also a mode section (active with -l). The keys repeat ModeOverrides because serde
     // cannot combine #[serde(flatten)] with deny_unknown_fields.
-    pub icons: Option<bool>,
+    pub icons: Option<When>,
     pub color: Option<bool>,
     pub classify: Option<bool>,
     pub git_ignore: Option<GitIgnoreMode>,
@@ -276,7 +312,7 @@ fn default_columns() -> Vec<Column> {
 #[derive(Deserialize, Serialize, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct ModeOverrides {
-    pub icons: Option<bool>,
+    pub icons: Option<When>,
     pub color: Option<bool>,
     pub classify: Option<bool>,
     pub git_ignore: Option<GitIgnoreMode>,
@@ -288,7 +324,7 @@ pub struct ModeOverrides {
 
 fn default_when_not_tty() -> ModeOverrides {
     ModeOverrides {
-        icons: Some(false),
+        icons: Some(When::Never),
         color: Some(false),
         one_per_line: Some(true),
         ..Default::default()
@@ -398,8 +434,8 @@ impl Config {
     pub fn get_default_config_template() -> &'static str {
         r#"# elx configuration file
 
-# Display icons next to file names (requires Nerd Font)
-icons = true
+# Icons next to file names: "auto" (when a Nerd Font is installed), "always" or "never"
+icons = "auto"
 
 # Use colors in output
 color = true
@@ -495,7 +531,7 @@ dotfiles_first = false
 
 [when_not_tty]
 # Output redirected to a file or pipe. Hyperlinks are always disabled here.
-icons = false
+icons = "never"
 color = false
 one_per_line = true
 "#
@@ -535,7 +571,7 @@ mod tests {
     #[test]
     fn v0_1_configs_with_schema_version_still_load() {
         let config = parse("schema_version = 3\nicons = false\n");
-        assert!(!config.icons);
+        assert_eq!(config.icons, super::When::Never);
     }
 
     #[test]
@@ -554,7 +590,7 @@ mod tests {
         let (config, problems) = load(
             "icons = false\nicns = true\ndepth = 0\n[long]\nheaders = \"no\"\nfuture = 1\n[tree]\ngit_ignore = \"dim\"\n",
         );
-        assert!(!config.icons);
+        assert_eq!(config.icons, super::When::Never);
         assert!(config.depth.is_none());
         assert!(config.long.headers, "bad value falls back to the default");
         assert_eq!(config.tree.git_ignore, Some(GitIgnoreMode::Dim));
@@ -571,7 +607,7 @@ mod tests {
     #[test]
     fn unparsable_file_falls_back_to_defaults() {
         let (config, problems) = load("icons = \n");
-        assert!(config.icons);
+        assert_eq!(config.icons, super::When::Auto);
         assert!(problems[0].contains("built-in defaults"), "{problems:?}");
     }
 
