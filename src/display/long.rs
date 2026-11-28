@@ -32,10 +32,7 @@ impl<'a> LongView<'a> {
     }
 
     pub fn render(&self) {
-        let formatter = ColumnFormatter {
-            theme: self.theme,
-            options: self.options,
-        };
+        let formatter = ColumnFormatter::new(self.theme, self.options);
 
         let mut table: Vec<HashMap<Column, Cell>> = Vec::new();
         let mut col_widths: HashMap<Column, usize> = HashMap::new();

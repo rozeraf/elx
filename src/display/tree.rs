@@ -37,10 +37,7 @@ impl<'a> TreeView<'a> {
     }
 
     pub fn render(&self) {
-        let formatter = ColumnFormatter {
-            theme: self.theme,
-            options: self.options,
-        };
+        let formatter = ColumnFormatter::new(self.theme, self.options);
 
         let mut active_columns = self.columns.clone();
         if self.autohide_columns {

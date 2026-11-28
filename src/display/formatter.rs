@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use unicode_width::UnicodeWidthStr;
-use users::{get_group_by_gid, get_user_by_uid};
+use uzers::{Groups, Users, UsersCache};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -134,9 +134,19 @@ pub struct Cell {
 pub struct ColumnFormatter<'a> {
     pub theme: &'a Theme,
     pub options: &'a DisplayOptions,
+    /// passwd/group lookups are slow (NSS, maybe LDAP) and repeat for every file.
+    users: UsersCache,
 }
 
 impl<'a> ColumnFormatter<'a> {
+    pub fn new(theme: &'a Theme, options: &'a DisplayOptions) -> Self {
+        Self {
+            theme,
+            options,
+            users: UsersCache::new(),
+        }
+    }
+
     pub fn format_column(&self, col: Column, entry: &Entry) -> Cell {
         let metadata = &entry.metadata;
 
@@ -202,7 +212,9 @@ impl<'a> ColumnFormatter<'a> {
                 #[cfg(not(unix))]
                 let uid = 0;
 
-                let owner_name = get_user_by_uid(uid)
+                let owner_name = self
+                    .users
+                    .get_user_by_uid(uid)
                     .map(|u| u.name().to_string_lossy().into_owned())
                     .unwrap_or_else(|| uid.to_string());
 
@@ -223,7 +235,9 @@ impl<'a> ColumnFormatter<'a> {
                 #[cfg(not(unix))]
                 let gid = 0;
 
-                let group_name = get_group_by_gid(gid)
+                let group_name = self
+                    .users
+                    .get_group_by_gid(gid)
                     .map(|g| g.name().to_string_lossy().into_owned())
                     .unwrap_or_else(|| gid.to_string());
 
