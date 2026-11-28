@@ -9,9 +9,14 @@ all: build
 build:
 	cargo build --release --locked
 
+# Rebuilt when sources change, so a stale binary is never installed.
+$(BIN): Cargo.toml Cargo.lock $(shell find src -name '*.rs')
+	cargo build --release --locked
+
 # make install                      -> ~/.local/bin/elx (+ man page and completions)
 # make install PREFIX=/usr DESTDIR=pkg   for packaging
-install: build
+# Depends on the binary, not on `build`, so `make && sudo make install` does not run cargo as root.
+install: $(BIN)
 	install -Dm755 $(BIN) $(DESTDIR)$(PREFIX)/bin/elx
 	$(BIN) --man | install -Dm644 /dev/stdin $(DESTDIR)$(PREFIX)/share/man/man1/elx.1
 	$(BIN) --completions bash | install -Dm644 /dev/stdin $(DESTDIR)$(PREFIX)/share/bash-completion/completions/elx

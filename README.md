@@ -1,203 +1,126 @@
-# elx — personal ls-clone in Rust
+# elx
 
-`elx` is a personal replacement for `ls`, built from scratch in Rust. It's designed to be fast, highly customizable, and tailored for a specific workflow, rather than being a universal tool for everyone.
+A fast, configurable `ls` replacement for Linux, with git status, a tree view and
+gitignore-aware filtering.
 
-## Why elx?
+![elx -l and elx -T in a small Rust project](docs/screenshot.png)
 
-While tools like `eza` and `lsd` are excellent, they often come with trade-offs:
-- **Configuration:** Limited or non-existent configuration files (relying on env vars or flags).
-- **Git Integration:** Can be superficial or missing entirely.
-- **Filtering:** Lacking advanced glob-pattern ignoring.
-- **Customization:** Limited control over icons and colors without forking.
+## Highlights
 
-`elx` aims to solve these by providing a layered configuration system and deep integration with tools like `ignore` (used in ripgrep) and `gix`.
+- **Git status where you look.** A one-letter column in long and tree views:
+  `U` conflict, `M` modified, `A` staged, `D` deleted, `?` untracked, `!` ignored.
+  Directories summarize what is inside them. Status is computed only for the path you list,
+  so `elx some/dir` stays fast in a big repository.
+- **Ignored files greyed out, not gone.** By default entries matched by `.gitignore` are shown
+  dimmed; `--git-ignore=hide` hides them, `-G` shows them normally. Tracked files that happen
+  to match a pattern stay visible, as in git.
+- **Trees that stay readable.** `target`, `node_modules`, `.venv`, `.git` and other dependency
+  or build directories are collapsed to one line with an entry count (`target … 1234`).
+- **Filters that answer real questions.** `--changed` (only what git sees as changed),
+  `--only '*.rs'`, `-D`, `--files-only`, `--ignore` with `!` negation, per-project
+  `.elxignore` files, and a footer that says what was hidden and which flag shows it.
+- **One config, per-mode overrides.** `[long]`, `[all]`, `[tree]` and `[when_not_tty]` sections
+  change settings only while that mode is on. `--print-config` shows what a command line
+  actually uses.
+- **Fast.** A parallel directory walk: a 51 000-file tree in about a quarter of a second,
+  `-l` on a 30 000-file directory about as fast as GNU `ls -l` (4-core laptop, warm cache).
 
-## Key Features
+## Install
 
-- **Display Modes:** Grid (default), Long (`-l`), and Tree (`-T`).
-- **Several paths:** `elx *.toml` or `elx src tests` work like `ls`: files first, then each directory under a `path:` header.
-- **Tree Mode:** Recursive directory visualization with configurable depth (`--depth`/`-L`, which also turns tree mode on).
-- **Metadata:** Integrated metadata display (permissions, owner, size, date) in both Long and Tree views.
-- **Git Status:** Integrated file status (`U` conflict, `M`, `A`, `D`, `?`, `!`) powered by `gix`, computed only for the listed path.
-- **Terminal Hyperlinks (OSC 8):** Clickable file names in supported terminals with granular control.
-- **Smart Ignoring:** Respects `.gitignore` by default and supports custom glob patterns via `--ignore`.
-- **Rich Visuals:** Nerd Font icons and color-coded output by file type.
-- **Layered Config:** Robust configuration via `config.toml`, environment variables, and CLI flags.
-- **Auto-Config:** Easy setup with `--init-config` to generate a default configuration file.
-- **Classify:** `ls -F` indicators (`/` directory, `@` symlink, `*` executable, `|` FIFO, `=` socket) via `-F` or config.
+**From source** (Rust 1.88 or newer):
 
-In long listings, directory Git summaries show `M` when tracked descendants have
-changes (including staged changes and deletions), or `?` when only untracked
-descendants are present. Ignored files do not mark their parent directories as
-modified. Use `-G` to include ignored entries and show their `!` status. Git status
-also works for an explicitly listed file and through directory symlinks.
+```sh
+git clone https://github.com/rozeraf/elx && cd elx
+make install                               # ~/.local/bin/elx, man page and completions
+make && sudo make install PREFIX=/usr/local  # system-wide
+```
 
-## Filtering
+**With cargo** (binary only, no man page or completions):
 
-`elx` provides powerful filtering capabilities:
+```sh
+cargo install --locked --git https://github.com/rozeraf/elx
+```
 
-- **Git Ignore:** Entries matched by `.gitignore` are hidden by default. Set `git_ignore = "dim"` to show them
-  greyed out, or `"show"` to list them normally (same as `-G`, `--nogit`, `--no-git-ignore`).
-  `--git-ignore <hide|dim|show>` overrides the config for one run.
-  The old `true`/`false` values still work (`true` = hide, `false` = show). `.git/info/exclude` and the global
-  git excludes file follow the same setting.
-- **Custom Patterns:** `--ignore` skips files or directories using gitignore-style patterns, comma-separated.
-  Patterns containing a `/` are anchored to the listed directory. Config patterns come first, CLI patterns after,
-  and the last match wins, so `!pattern` re-includes something the config hides:
-  ```bash
-  elx --ignore "*.json,node_modules,target"
-  elx -a --ignore '!.env.example'   # config has ignore = [".env*"]
-  ```
-  `--no-config-ignore` drops the config patterns for one run (`--ignore` still applies).
-- **`.elxignore`:** Per-project ignore file with gitignore syntax, read in every directory like `.gitignore`
-  (`.ignore` files work too). Unlike `.gitignore`, it is not affected by `git_ignore`.
-- **Narrowing:** `--only <globs>` shows only matching files, `-D`/`--dirs-only` only directories, `--files-only`
-  only non-directories, `--changed` only entries with git changes (`U`, `M`, `A`, `D`, `?`; deleted files are no longer
-  on disk, so only their directories show up). In tree view the directories
-  leading to a match stay, empty branches are dropped. `elx -T --changed` gives an overview of what changed in a repo.
-- **Hidden Summary:** In a terminal, a line below the listing tells what was hidden and how to show it, e.g.
-  `4 hidden: 3 dotfiles (-a), 1 gitignored (-G)`. Other reasons: config patterns (`--no-config-ignore`),
-  ignore files such as `.elxignore` (`-u`) and your own `--ignore`. When the listing is piped or redirected, the
-  line goes to stderr instead (only if stderr is a terminal). Disable with `show_hidden_summary = false`.
-- **Show Everything:** `-u`/`--unrestricted` (or `-aa`) turns off all filtering: dotfiles, `.gitignore`,
-  `.elxignore`/`.ignore` and config patterns. Explicit `--ignore` and `--git-ignore` still apply.
-- **Tree Collapse:** In tree view, directories matching `collapse` patterns (gitignore syntax) are shown as
-  `name … N` (N = number of direct entries) without listing their contents. `--collapse <globs>` adds patterns, `--no-collapse` expands everything.
-- **Persistent Ignore:** Patterns can also be defined in your `config.toml`:
-  ```toml
-  ignore = ["*.tmp", ".cache", "bin"]
-  ```
+**Arch Linux:** `pacman -S elx` from the [raf](https://github.com/rozeraf/raf-repo) repository
+(see its README for the signing key and the `pacman.conf` section).
+
+Icons need a [Nerd Font](https://www.nerdfonts.com/). With the default `icons = "auto"`, elx
+turns icons on when a Nerd Font is installed; if your terminal uses another font, set
+`icons = "never"` or pass `--icons=never`.
+
+## Usage
+
+```sh
+elx                     # grid, like ls
+elx -l                  # long view with git status
+elx -T                  # tree; -L 2 limits the depth
+elx -lT                 # tree with metadata columns
+elx -a                  # dotfiles too; -u shows everything (no filtering at all)
+elx -T --changed        # what changed in this repository
+elx --only '*.rs' -T    # only Rust files, with the directories leading to them
+elx -t                  # newest first; -S largest first; -r reverses
+elx -R                  # recursive, one section per directory like ls -R
+elx -ld */              # the directories themselves, not their contents
+elx src/*.rs Cargo.toml # several paths: files first, then each directory
+```
+
+`elx --help` lists every flag; `man elx` after `make install`.
+
+### Not quite `ls`
+
+elx follows `ls` where it can (several paths, `-a -A -d -R -l -1 -F -t -S -r -h`, `--color=WHEN`,
+error messages, exit codes), but some short flags mean something else on purpose:
+
+| Flag | elx | GNU `ls` |
+|---|---|---|
+| `-T` | tree view | tab size |
+| `-L N` | tree depth | follow symlinks |
+| `-u` | show everything, no filtering | sort by access time |
+| `-G` | show gitignored entries | no group column |
+| `-D` | directories only | Emacs dired output |
+| `-o` | octal permissions | long view without group |
+
+So `alias ls=elx` works for everyday use, but scripts should keep calling `ls`.
 
 ## Configuration
 
-`elx` uses a layered configuration system. You can generate a default config file using:
-
-```bash
-elx --init-config
+```sh
+elx --init-config     # writes ~/.config/elx/config.toml with every option, commented
+elx --print-config -T # the settings a command line ends up with
 ```
 
-The config file is located at `~/.config/elx/config.toml`.
-
-To check what a given command line actually uses, run `elx --print-config [flags]`: it prints the settings after
-merging the config file, the active sections and the flags.
-
-### Per-mode overrides
-
-Sections `[long]` (active with `-l`), `[all]` (active with `-a`), `[tree]` (active with `-T`) and `[when_not_tty]` (output redirected to a file or pipe) override top-level keys while the mode is on. `[long]` also holds the long-view settings (`columns`, `headers`, ...).
-Unset keys inherit the top-level value; lists (`ignore`, `collapse`) replace the global list instead of extending it.
-Supported keys: `icons`, `color`, `classify`, `git_ignore`, `ignore`, `collapse`, `one_per_line`, `group_dirs`.
-Without a `[when_not_tty]` section, redirected output has no icons, no colors and one entry per line; hyperlinks are always off there.
+A taste of what the config can do:
 
 ```toml
-classify = false
-
-[all]
-classify = true
-color = false
-
-[tree]
-git_ignore = "dim"
-collapse = ["target", "node_modules", ".git"]
-```
-
-Order: top-level (`group_dirs` from `[sort]`) → `[long]` → `[all]` → `[tree]` → `[when_not_tty]` → CLI flags (CLI always wins). For example, directory grouping per view:
-
-```toml
-[sort]
-group_dirs = "first"
+git_ignore = "dim"            # "hide", "dim" or "show"
+ignore = ["*.tmp", "!keep.tmp"]
 
 [long]
-group_dirs = "mixed"
+columns = ["git", "permissions", "size", "date", "name"]
+group_dirs = "mixed"          # mode keys work in [long] too
 
-[tree]
-group_dirs = "last"
+[all]                         # only with -a
+classify = true
+
+[tree]                        # only with -T
+collapse = ["target", "node_modules", "dist"]
 ```
 
-### Hyperlinks (OSC 8)
+Layers apply in this order, later ones win: config → `[long]` → `[all]` → `[tree]` →
+`[when_not_tty]` (output piped or redirected) → command-line flags.
+Environment variables work too: `ELX_ICONS=never`, `ELX_LONG__HEADERS=false`.
 
-One of the unique features of `elx` is configurable support for terminal hyperlinks. You can control which entry types become links:
+A typo or an option from a newer version does not throw your config away: elx reports the
+offending key on stderr, ignores just that key and applies the rest.
 
-```toml
-[hyperlinks]
-# Global toggle
-enabled = true
+Colors follow `--color=auto|always|never`, `NO_COLOR` and `TERM=dumb`; hyperlinks (clickable
+names in terminals that support OSC 8) can be limited by entry type in `[hyperlinks]`.
 
-# Toggle links for specific entry types
-files = true
-dirs = false
-symlinks = true
-executables = true
-```
+## Documentation
 
-## Architecture
+- [SPEC.md](SPEC.md): the full behaviour, flag by flag and key by key.
+- [CHANGELOG.md](CHANGELOG.md): release notes, also on the GitHub releases page.
 
-```
-elx/
-├── src/
-│   ├── main.rs          — Entry point, CLI orchestration
-│   ├── cli.rs           — Command-line interface definitions (clap)
-│   ├── config.rs        — Layered configuration logic (figment)
-│   ├── fs/              — Filesystem traversal and metadata
-│   ├── display/         — Output formatting (Grid, Long, Tree)
-│   ├── theme/           — Icons and color logic
-│   └── git.rs           — Git status integration (gix)
-└── config/              — Default configuration templates
-```
+## License
 
-## Development Roadmap
-
-### Phase 1: Skeleton (Completed)
-- [x] Project initialization and dependency setup.
-- [x] Basic CLI with `clap`.
-- [x] Directory listing implementation.
-
-### Phase 2: Core Views (Completed)
-- [x] Grid view with variable column alignment.
-- [x] Long view with metadata (permissions, owner, size, date).
-- [x] Nerd Font icons and terminal-aware coloring.
-- [x] Case-insensitive sorting by name.
-
-### Phase 3: Advanced Features (Completed)
-- [x] Tree view implementation with recursive traversal.
-- [x] Configurable depth control (`--depth`).
-- [x] Integrated metadata formatting in Tree view (`-Tl`).
-- [x] Directory classification (`-F/--classify`).
-
-### Phase 4: Git Integration (Completed)
-- [x] Connect `gix` for Git repository detection.
-- [x] Implement file status enrichment (`M`, `A`, `D`, `?`, `!`).
-- [x] Display Git status in Long and Tree views.
-
-### Phase 5: Configuration (Completed)
-- [x] Figment-based layered configuration system.
-- [x] XDG-compliant config path (`~/.config/elx/config.toml`).
-- [x] TTY detection with automatic overrides for pipes and redirects.
-- [x] Default config generation via `--init-config`.
-
-## Installation
-
-From source:
-
-```bash
-make install
-```
-
-Arch Linux: `pacman -S elx` from the personal [raf](https://github.com/rozeraf/raf-repo) repository (see its README for the signing key and the `pacman.conf` section).
-
-Release notes: [CHANGELOG.md](CHANGELOG.md) and the GitHub releases, both generated by git-cliff from the commit history.
-
-Shell completions (bash, zsh, fish, elvish, powershell):
-
-```bash
-elx --completions zsh > ~/.local/share/zsh/site-functions/_elx
-```
-
-## Requirements
-
-- **Rust:** Latest stable version.
-- **Terminal:** A terminal with [Nerd Fonts](https://www.nerdfonts.com/) installed for icons.
-- **OS:** Linux (primary target).
-
----
-
-Built with ❤️ and Rust.
+MIT

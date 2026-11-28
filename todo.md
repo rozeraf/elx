@@ -20,7 +20,7 @@ Order = order of work. One commit per item (two small related ones may share).
 - [x] `-A` (dotfiles, like `-a`).
 - [x] `-d`: list directories themselves, not their contents (`elx -d */`).
 - [x] `-R`: recursive listing, one `path:` section per directory like `ls -R` (unlike `-T`).
-- [ ] README: say plainly that `alias ls=elx` is not 1:1 (`-u`, `-L`, `-G` differ on purpose).
+- [x] README: say plainly that `alias ls=elx` is not 1:1 (`-u`, `-L`, `-G` differ on purpose).
 
 ### Performance (no asymptotic win possible: listing is Θ(n), sorting already O(n log n); cut per-file work)
 - [x] Git status lookup canonicalizes the parent dir for every entry: do it once per directory.
@@ -41,8 +41,8 @@ Order = order of work. One commit per item (two small related ones may share).
 ### Polish
 - [x] Cargo.toml: `rust-version = "1.88"`, `keywords`, `categories`.
 - [x] Error messages like ls (`cannot open directory 'x': Permission denied`), no repeated path.
-- [ ] Docs: README rewrite (what/why, screenshot rendered via HTML with a `$` prompt line, install: AUR/cargo/source, quick start, config, differences from ls); man page via `clap_mangen`; `--completions` visible; Makefile `PREFIX`/`DESTDIR` + man/completions install; SPEC version.
-- [ ] `.gitattributes`: `export-ignore` for `CLAUDE.md`, `todo.md`. Remove `filtering-ux.md` (implemented; leftovers moved here).
+- [x] Docs: README rewrite (what/why, screenshot rendered via HTML with a `$` prompt line, install: AUR/cargo/source, quick start, config, differences from ls); man page via `clap_mangen`; `--completions` visible; Makefile `PREFIX`/`DESTDIR` + man/completions install; SPEC version.
+- [x] `.gitattributes`: `export-ignore` for `CLAUDE.md`, `todo.md`. Remove `filtering-ux.md` (implemented; leftovers moved here).
 - [ ] Bug review by a subagent over the whole 0.4.0 diff, fix findings.
 
 ## Later
