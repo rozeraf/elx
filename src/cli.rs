@@ -194,8 +194,12 @@ pub struct Cli {
     pub init_config: bool,
 
     /// Print a shell completion script (bash, zsh, fish, elvish, powershell) and exit
-    #[arg(long, value_name = "SHELL", hide = true)]
+    #[arg(long, value_name = "SHELL")]
     pub completions: Option<clap_complete::Shell>,
+
+    /// Print the man page (roff) and exit; for packaging
+    #[arg(long, hide = true)]
+    pub man: bool,
 
     /// Print the settings in effect for this invocation (config, sections and flags merged) and exit
     #[arg(long)]

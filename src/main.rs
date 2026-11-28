@@ -28,6 +28,11 @@ fn main() -> Result<()> {
     }
 
     let mut args = Cli::parse();
+    if args.man {
+        clap_mangen::Man::new(<Cli as clap::CommandFactory>::command())
+            .render(&mut std::io::stdout())?;
+        return Ok(());
+    }
     if let Some(shell) = args.completions {
         clap_complete::generate(
             shell,

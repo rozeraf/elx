@@ -113,7 +113,8 @@ Among `-t -S -X -v -U --sort`, the last one on the command line wins.
 |---|---|
 | `--init-config` | Write the default config template (section 4.4) to the config path. Fails if the file exists. |
 | `--print-config` | Print the effective settings for this invocation (config + active sections + flags) and exit. The first lines name the config file and the active sections. The output is informational, not a valid config file. |
-| `--completions <bash\|zsh\|fish\|elvish\|powershell>` | Hidden. Print a shell completion script. |
+| `--completions <bash\|zsh\|fish\|elvish\|powershell>` | Print a shell completion script. |
+| `--man` | Hidden, for packaging: print the man page (roff). `make install` installs it with the completions. |
 | `--help` / `-V`, `--version` | Help / version. |
 | `-h` | Accepted and ignored, for `ls -lh` habits (sizes are always human-readable). It is not help. |
 
