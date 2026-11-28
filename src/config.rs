@@ -380,21 +380,23 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "tree",
 ];
 
-fn remove_key(value: &mut Value, path: &[String]) -> bool {
-    let Some((last, parents)) = path.split_last() else {
-        return false;
+/// Removes the key an error points at and returns its dotted name. Only tables are descended:
+/// a bad list element (`ignore.0`) removes the whole list.
+fn remove_key(value: &mut Value, path: &[String]) -> Option<String> {
+    let Value::Dict(_, dict) = value else {
+        return None;
     };
-    let mut dict = match value {
-        Value::Dict(_, dict) => dict,
-        _ => return false,
-    };
-    for key in parents {
-        dict = match dict.get_mut(key) {
-            Some(Value::Dict(_, inner)) => inner,
-            _ => return false,
-        };
+    let (first, rest) = path.split_first()?;
+    match dict.get_mut(first) {
+        Some(child @ Value::Dict(..)) if !rest.is_empty() => {
+            remove_key(child, rest).map(|key| format!("{first}.{key}"))
+        }
+        Some(_) => {
+            dict.remove(first);
+            Some(first.clone())
+        }
+        None => None,
     }
-    dict.remove(last).is_some()
 }
 
 impl Config {
@@ -436,12 +438,15 @@ impl Config {
             };
             let mut removed = false;
             for error in errors {
-                let key = error.path.join(".");
+                let Some(key) = remove_key(&mut value, &error.path) else {
+                    problems.push(format!("{error}"));
+                    continue;
+                };
+                removed = true;
                 problems.push(match &error.kind {
                     Kind::UnknownField(..) => format!("unknown key `{key}` ignored"),
                     kind => format!("`{key}`: {kind}; key ignored"),
                 });
-                removed |= remove_key(&mut value, &error.path);
             }
             if !removed {
                 break;
@@ -646,6 +651,21 @@ mod tests {
                 "{key} missing in {text}"
             );
         }
+        assert!(!text.contains("built-in defaults"), "{text}");
+    }
+
+    #[test]
+    fn a_bad_list_element_drops_only_that_list() {
+        let (config, problems) =
+            load("classify = true\nignore = [1, \"a\"]\n[long]\ncolumns = [\"git\", \"bogus\"]\n");
+        assert!(config.classify);
+        assert!(config.ignore.is_empty());
+        assert_eq!(config.long.columns, super::LongConfig::default().columns);
+        let text = problems.join("\n");
+        assert!(
+            text.contains("`ignore`") && text.contains("`long.columns`"),
+            "{text}"
+        );
         assert!(!text.contains("built-in defaults"), "{text}");
     }
 

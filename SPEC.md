@@ -137,7 +137,7 @@ dropped; the rest of the config still applies:
 
 - an unknown key (a typo, or a key added in a newer elx) is reported as unknown and ignored;
 - a key with a bad value (wrong type, `depth = 0`): the error, then `key ignored`; the key falls back
-  to its built-in default.
+  to its built-in default. A bad element in a list (`ignore = [1, "a"]`) drops the whole list.
 
 Only a file that cannot be parsed at all (TOML syntax error) falls back to the built-in defaults
 for everything. None of this affects the listing or the exit status, so a broken config does not
