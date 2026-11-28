@@ -2,7 +2,7 @@
 name = "elx"
 version = "0.3.1"
 edition = "2024"
-description = "Fast and customizable personal ls replacement written in Rust"
+description = "Fast, configurable ls replacement with git status, tree view and gitignore-aware filtering"
 license = "MIT"
 repository = "https://github.com/rozeraf/elx"
 readme = "README.md"

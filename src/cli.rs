@@ -4,7 +4,10 @@ use clap::Parser;
 #[derive(Parser, Debug)]
 // -h is not help: `ls -lh` muscle memory must keep working through an alias.
 #[command(name = "elx", version, disable_help_flag = true)]
-#[command(about = "A personal ls-clone in Rust with Git integration and Tree view", long_about = None)]
+#[command(
+    about = "A fast, configurable ls replacement with git status, tree view and gitignore-aware filtering",
+    long_about = None
+)]
 pub struct Cli {
     /// Directories or files to list
     // OsString, not PathBuf: clap rejects an empty PathBuf, while ls reports `ls ''` as missing.

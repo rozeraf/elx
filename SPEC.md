@@ -5,7 +5,7 @@ README.md or the config template, the code (and this file) is what actually happ
 
 ## 1. Scope
 
-elx is a personal `ls` replacement for Linux with three views (grid, long, tree), git status,
+elx is an `ls` replacement for Linux with three views (grid, long, tree), git status,
 gitignore-aware filtering and a layered TOML config.
 
 - Platform: Linux only. Icons assume a Nerd Font.
