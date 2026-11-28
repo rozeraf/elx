@@ -1,60 +1,51 @@
 # TODO
 
-Details and rationale for each feature: `filtering-ux.md` (section numbers in brackets).
-Order matters: later items build on earlier ones.
+## 0.4.0: ready for other users (in progress)
 
-## Cleanup (quick)
+Order = order of work. One commit per item (two small related ones may share).
 
-- [x] Fix README `[hyperlinks]` example: uses `directories`, `underline_*`, `exclude_env`, which `HyperlinkConfig` doesn't have (`deny_unknown_fields` → config fails to load). Use `dirs`, `executables`.
-- [x] Remove unused `toml` dependency from `Cargo.toml`. Check whether `toml_edit` is still used after the config_updater removal.
-- [x] Remove redundant `homepage` from `Cargo.toml` (clippy `redundant_homepage`).
-- [x] `src/sort.rs:195`: `sort_entries(entries: &mut Vec<Entry>)` → `&mut [Entry]` (clippy `ptr_arg`).
-- [x] Run `cargo fmt` once on `cli.rs` and `sort.rs` in a separate `style:` commit so later diffs stay clean.
-- [x] Translate remaining Russian comments in `cli.rs`, `config.rs`, `sort.rs`, `formatter.rs` to English.
-- [x] `-tr` / `-Sr` should flip the order like `ls` (oldest/smallest first); now `-r` just sets `reverse = true`, which `-t`/`-S` already set, so it does nothing (`build_sort_options` in `main.rs`).
-- [x] Optional: restore distinct colors for setuid/setgid (magenta) and sticky (cyan) in `format_permissions_colored` (lost in the v0.1.2 merge; now same green as `x`).
-- [x] User side: remove `schema_version` from `~/.config/elx/config.toml` (field was dropped in `8c48690`).
+### Blockers
+- [ ] `-l` is ~25x slower than `ls -l` on 20k files: owner/group looked up per file. Replace the abandoned `users` crate with `uzers` and its cache.
+- [ ] `-h` prints help, so `ls -lh` through an alias breaks. Keep help on `--help`, accept `-h` as a no-op (sizes are already human-readable).
+- [ ] Regular files are bright white (`theme/colors.rs`), invisible on light themes: use the terminal's default color.
+- [ ] Drop "personal" from Cargo.toml description, clap `about`, SPEC.md.
 
-- [x] `elx | head` panics with "failed printing to stdout: Broken pipe". Exit quietly on `BrokenPipe` instead (output goes through `println!`/`print!` in all views).
+### Config and terminal
+- [ ] Robust config: unknown keys warn and are skipped (`serde_ignored`), a key with a bad value is dropped with an error, the rest still applies. Env: `ELX_LONG__HEADERS` style nested keys (`split("__")`), unknown `ELX_*` vars ignored silently.
+- [ ] `--color`, `--icons`, `--hyperlinks` take `auto|always|never`; `auto` honours TTY, `NO_COLOR`, `TERM=dumb`. Keep `--no-*`.
+- [ ] `icons = "auto"` by default: on when a Nerd Font is installed (file names with `NerdFont` in the fontconfig font dirs).
+- [ ] Defaults: `git_ignore = "dim"`; `collapse` by default for dependency/build/VCS dirs: `.git`, `node_modules`, `target`, `.venv`, `venv`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `.tox`, `.gradle`, `.next`, `.nuxt`, `.svelte-kit`, `.terraform`, `.zig-cache`, `zig-cache`, `.direnv`. Hyperlinks stay on.
 
-## Filtering
+### Flags (feat)
+- [ ] `-A` (dotfiles, like `-a`).
+- [ ] `-d`: list directories themselves, not their contents (`elx -d */`).
+- [ ] `-R`: recursive listing, one `path:` section per directory like `ls -R` (unlike `-T`).
+- [ ] README: say plainly that `alias ls=elx` is not 1:1 (`-u`, `-L`, `-G` differ on purpose).
 
-- [x] **Per-mode overrides `[all]` / `[tree]`** [0]: `ModeOverrides` with `icons`, `color`, `classify`, `git_ignore`, `ignore` (replaces). `collapse` gets added with tree collapse.
-  - [x] `[when_not_tty]` moved onto `ModeOverrides` (unset keys now inherit instead of defaulting to `false`).
-- [x] **`git_ignore = "hide" | "dim" | "show"`** [1]: old booleans still accepted; `-G` = `show`; dim = `DarkGrey` name, only with colors on.
-  - [x] Optional: `--git-ignore=<mode>` CLI flag (now only via config / `[all]` / `[tree]`).
-  - Note: `-T` with `dim` and no `--depth` walks into ignored dirs like `target/`; tree collapse fixes that.
-- [x] **Tree collapse** [2]: `collapse` (gitignore-style patterns) in config and modes, `--collapse`, `--no-collapse`; rendered as `name …`.
-  - [x] Optional: entry count in the marker (`target … 1234`); needs a `read_dir` per collapsed dir.
-- [x] **Hidden summary footer** [3]
-  - [x] Walker counts skipped entries by reason (hidden / gitignored / pattern).
-  - [x] Footer `N hidden (…) — use -a / -G to show`, TTY only.
-  - [x] `show_hidden_summary = false` to disable.
-- [x] **Show everything / disable config ignore** [4]
-  - [x] `--no-config-ignore`.
-  - [x] `-aa` (`ArgAction::Count`) or `-u`: hidden + gitignore + config patterns off. Check `--all` still works.
-- [x] **`--changed`** [5]: only `M/A/D/?` entries plus their parent dirs.
-- [x] **`--only <globs>`, `-D/--dirs-only`, `--files-only`** [6]; prune empty dirs in tree.
-- [x] **Negation in `--ignore`** (`!pattern` re-includes) [7]. Check `OverrideBuilder` whitelist semantics first.
-- [x] **`.elxignore`** [8]: `WalkBuilder::add_custom_ignore_filename`.
+### Performance (no asymptotic win possible: listing is Θ(n), sorting already O(n log n); cut per-file work)
+- [ ] Git status lookup canonicalizes the parent dir for every entry: do it once per directory.
+- [ ] Case-insensitive sort lowercases names on every comparison: compute keys once (`sort_by_cached_key` or precomputed keys).
+- [ ] Hidden summary reads every directory a second time: count skipped entries during the walk.
+- [ ] Measure before/after (20k-file dir, `-l`, `-T` on a real-size repo).
 
-## UX
+### Polish
+- [ ] Cargo.toml: `rust-version = "1.88"`, `keywords`, `categories`.
+- [ ] Error messages like ls (`cannot open directory 'x': Permission denied`), no repeated path.
+- [ ] Docs: README rewrite (what/why, screenshot rendered via HTML with a `$` prompt line, install: AUR/cargo/source, quick start, config, differences from ls); man page via `clap_mangen`; `--completions` visible; Makefile `PREFIX`/`DESTDIR` + man/completions install; SPEC version.
+- [ ] `.gitattributes`: `export-ignore` for `CLAUDE.md`, `todo.md`. Remove `filtering-ux.md` (implemented; leftovers moved here).
+- [ ] Bug review by a subagent over the whole 0.4.0 diff, fix findings.
 
-- [x] `--sort` as `clap::ValueEnum` instead of `String` (error with valid values instead of silent fallback).
-- [x] `--print-config`: effective config after all layers for the current flags.
-- [x] `-L <N>` alias for `--depth`; `--depth` without `-T` enables tree.
-- [x] Shell completions via `clap_complete` (new dep) behind hidden `--completions <shell>`.
+## Later
 
-## Next
-
-- [x] `group_dirs` per view: separate setting for long (`-l`) and tree (`-T`), e.g. `group_dirs` in `[long]` and `[tree]`, falling back to `[sort] group_dirs`. `--dirs-first/--dirs-last/--dirs-mixed` still win.
-
-## Later (from idea.md "not in MVP")
-
-- [ ] Custom icon/color themes via config (`[theme]` section; now hardcoded in `src/theme/`).
-- [ ] `-R` recursive listing (ls-style sections per directory, unlike `-T`).
+- [ ] Custom icon/color themes via config (`[theme]`; now hardcoded in `src/theme/`, only 11 icon mappings, one icon for all dirs).
 - [ ] Directory size (du-style) in long view, opt-in (`--total-size`), since it walks the whole subtree.
-
-## Release
-
-- [x] Next release after the Cleanup section + per-mode overrides: bump to 0.2.0 (config format changes), merge `dev` → `main`, tag `v0.2.0`.
+- [ ] Parallel walk for `-T` (`ignore::WalkParallel`); needs a rework of the per-level walker.
+- [ ] More keys in mode sections: `depth`, `hyperlinks`, the rest of `sort.*`.
+- [ ] Named filter profiles (`--filter rust`).
+- [ ] Size/date filters (`--newer 2d`, `--larger 1M`).
+- [ ] Non-UTF-8 names are shown lossily (`bad�name`); escape them like ls (`'bad'$'\377''name'`).
+- [ ] Linux only: say so plainly or remove the fake `cfg(unix)` guards (unix traits are imported unconditionally anyway).
+- [ ] CI: tests on push/PR; prebuilt binaries for an `elx-bin` AUR package.
+- [ ] Locale-aware month names (now always English `%b`).
+- [ ] Exact byte sizes in `-l` (option).
+- [ ] Release profile: consider `lto = "thin"` (binary is ~10 MB, mostly gix).
