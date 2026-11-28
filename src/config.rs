@@ -112,7 +112,7 @@ pub struct Config {
     pub git_ignore: GitIgnoreMode,
     #[serde(default)]
     pub ignore: Vec<String>,
-    #[serde(default)]
+    #[serde(default = "default_collapse")]
     pub collapse: Vec<String>,
     #[serde(default = "default_true")]
     pub show_hidden_summary: bool,
@@ -139,9 +139,9 @@ impl Default for Config {
             icons: When::Auto,
             color: true,
             hyperlinks: HyperlinkConfig::default(),
-            git_ignore: GitIgnoreMode::Hide,
+            git_ignore: GitIgnoreMode::Dim,
             ignore: Vec::new(),
-            collapse: Vec::new(),
+            collapse: default_collapse(),
             show_hidden_summary: true,
             classify: false,
             depth: None,
@@ -158,9 +158,9 @@ impl Default for Config {
 #[derive(Deserialize, Serialize, Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
 #[serde(rename_all = "snake_case", from = "GitIgnoreValue")]
 pub enum GitIgnoreMode {
-    #[default]
     Hide,
     /// Show greyed out
+    #[default]
     Dim,
     Show,
 }
@@ -331,6 +331,32 @@ fn default_when_not_tty() -> ModeOverrides {
     }
 }
 
+/// Dependency, build and VCS directories: huge, rarely interesting in a tree.
+fn default_collapse() -> Vec<String> {
+    [
+        ".git",
+        "node_modules",
+        "target",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".gradle",
+        ".next",
+        ".nuxt",
+        ".svelte-kit",
+        ".terraform",
+        ".zig-cache",
+        "zig-cache",
+        ".direnv",
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
 fn default_true() -> bool {
     true
 }
@@ -441,7 +467,7 @@ icons = "auto"
 color = true
 
 # Entries matched by .gitignore: "hide", "dim" (shown greyed out) or "show"
-git_ignore = "hide"
+git_ignore = "dim"
 
 # Global ignore patterns (gitignore syntax; "!pattern" re-includes, the last match wins)
 # Example: ignore = ["*.json", "node_modules", "bin"]
@@ -450,9 +476,28 @@ ignore = []
 # Append indicators like ls -F: / directory, @ symlink, * executable, | FIFO, = socket
 classify = false
 
-# Directories shown in tree view without descending into them (gitignore-style patterns)
-# Example: collapse = ["target", "node_modules", ".git"]
-collapse = []
+# Directories shown in tree view without descending into them (gitignore-style patterns).
+# Setting this replaces the default list; collapse = [] expands everything.
+collapse = [
+    ".git",
+    "node_modules",
+    "target",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".tox",
+    ".gradle",
+    ".next",
+    ".nuxt",
+    ".svelte-kit",
+    ".terraform",
+    ".zig-cache",
+    "zig-cache",
+    ".direnv",
+]
 
 # Print how many entries were hidden and why below the listing
 # (on stderr when the output is piped; never when neither stdout nor stderr is a terminal)
@@ -619,6 +664,16 @@ mod tests {
         for key in dict.keys() {
             assert!(super::TOP_LEVEL_KEYS.contains(&key.as_str()), "{key}");
         }
+    }
+
+    #[test]
+    fn defaults_dim_ignored_entries_and_collapse_dependency_dirs() {
+        let config = parse("");
+        assert_eq!(config.git_ignore, GitIgnoreMode::Dim);
+        assert!(config.collapse.iter().any(|c| c == "node_modules"));
+        let template = parse(Config::get_default_config_template());
+        assert_eq!(template.collapse, config.collapse);
+        assert_eq!(template.git_ignore, config.git_ignore);
     }
 
     #[test]

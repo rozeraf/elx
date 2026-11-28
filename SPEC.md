@@ -148,9 +148,9 @@ break scripts or prompts that call elx.
 | `icons` | `"auto"\|"always"\|"never"` or bool | `"auto"` | Nerd Font icons before names (see `--icons`); `true` = always, `false` = never. |
 | `color` | bool | `true` | ANSI colors. |
 | `classify` | bool | `false` | Indicators as `-F`. |
-| `git_ignore` | `"hide"\|"dim"\|"show"` or bool | `"hide"` | Gitignored entries; `true` = `hide`, `false` = `show` (pre-0.2 format). |
+| `git_ignore` | `"hide"\|"dim"\|"show"` or bool | `"dim"` | Gitignored entries; `true` = `hide`, `false` = `show` (pre-0.2 format). |
 | `ignore` | list of patterns | `[]` | Ignore patterns, gitignore syntax (section 5.3). |
-| `collapse` | list of patterns | `[]` | Tree collapse patterns (section 6.3). |
+| `collapse` | list of patterns | dependency/build/VCS dirs | Tree collapse patterns (section 6.3). Default: `.git`, `node_modules`, `target`, `.venv`, `venv`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `.tox`, `.gradle`, `.next`, `.nuxt`, `.svelte-kit`, `.terraform`, `.zig-cache`, `zig-cache`, `.direnv`. Setting it replaces the list; `[]` expands everything. |
 | `show_hidden_summary` | bool | `true` | Hidden-entries footer (section 5.6). |
 | `depth` | integer ≥ 1 | unset (unlimited) | Default tree depth. `0` is a config error. |
 | `schema_version` | integer | — | Accepted and ignored, so configs from 0.1.x still load. |

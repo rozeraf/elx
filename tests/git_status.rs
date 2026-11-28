@@ -16,7 +16,13 @@ impl Repo {
             NEXT_ID.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::create_dir(&root).unwrap();
-        std::fs::create_dir(root.join("config")).unwrap();
+        // These tests are about hiding ignored entries, which is not the default.
+        std::fs::create_dir_all(root.join("config/elx")).unwrap();
+        std::fs::write(
+            root.join("config/elx/config.toml"),
+            "git_ignore = \"hide\"\n",
+        )
+        .unwrap();
         std::fs::create_dir(root.join("repo")).unwrap();
         let repo = Self(root);
         repo.git(&["init", "-q"]);

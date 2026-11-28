@@ -208,6 +208,7 @@ mod tests {
     fn config() -> Config {
         Config {
             classify: false,
+            git_ignore: GitIgnoreMode::Hide,
             ignore: vec!["*.log".into()],
             all: ModeOverrides {
                 classify: Some(true),
