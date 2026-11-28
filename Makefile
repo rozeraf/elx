@@ -12,6 +12,8 @@ build:
 # Rebuilt when sources change, so a stale binary is never installed.
 $(BIN): Cargo.toml Cargo.lock $(shell find src -name '*.rs')
 	cargo build --release --locked
+	@# cargo leaves the binary alone when nothing really changed; refresh its time for make.
+	touch $@
 
 # make install                      -> ~/.local/bin/elx (+ man page and completions)
 # make install PREFIX=/usr DESTDIR=pkg   for packaging
