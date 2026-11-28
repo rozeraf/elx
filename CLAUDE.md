@@ -40,7 +40,7 @@ filtering via `ignore`, layered config via `figment`.
 10. `git switch dev`. Installing the package needs sudo: give the user `sudo pacman -Syu elx`.
 
 ## Architecture
-- `src/cli.rs`: clap definitions. Short flags in use: `l a T F G 1 o t S X v U r u D L`.
+- `src/cli.rs`: clap definitions. Short flags in use: `l a A d R h T F G 1 o t S X v U r u D L` (`-h` is a no-op, help is `--help` only).
 - `src/config.rs`: `Config` + `get_default_config_template()` (the `--init-config` output).
 - `src/display/mod.rs`: `DisplayOptions::build` merges config → `[all]` → `[tree]` → `when_not_tty` → CLI flags (unit-tested there, `is_tty` passed in). Put new override logic here.
 - `src/fs/walker.rs`: one `WalkBuilder` per directory level (depth 1), recursion done manually. `ignore`/`collapse` patterns are `Gitignore` matchers rooted at the listed path (`filter_entry`, never applied to the root itself).

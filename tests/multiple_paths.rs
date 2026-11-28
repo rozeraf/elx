@@ -80,6 +80,30 @@ fn directory_operands_sort_by_the_path_as_given_and_empty_is_missing() {
 }
 
 #[test]
+fn recursive_lists_every_directory_in_its_own_section() {
+    let fixture = Fixture::new();
+    std::fs::create_dir_all(fixture.0.join("src/sub")).unwrap();
+    std::fs::write(fixture.0.join("src/sub/deep.rs"), "").unwrap();
+    std::fs::create_dir_all(fixture.0.join("src/node_modules/pkg")).unwrap();
+    let (out, _, code) = fixture.run(&["-R", "src"]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        out, "src:\nnode_modules\nsub\nmain.rs\n\nsrc/sub:\ndeep.rs\n",
+        "node_modules is collapsed by default, so it gets no section"
+    );
+    let (_, err, code) = fixture.run(&["-R", "-T", "src"]);
+    assert_eq!(code, 2, "{err}");
+}
+
+#[test]
+fn directory_flag_lists_operands_themselves_and_capital_a_shows_dotfiles() {
+    let fixture = Fixture::new();
+    std::fs::write(fixture.0.join("src/.hidden"), "").unwrap();
+    assert_eq!(fixture.run(&["-d", "src", "tests"]).0, "src\ntests\n");
+    assert_eq!(fixture.run(&["-A", "src"]).0, ".hidden\nmain.rs\n");
+}
+
+#[test]
 fn missing_operands_are_reported_and_the_rest_is_listed() {
     let fixture = Fixture::new();
     let (out, err, code) = fixture.run(&["a.toml", "missing", "src"]);

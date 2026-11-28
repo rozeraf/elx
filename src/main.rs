@@ -93,7 +93,7 @@ fn main() -> Result<()> {
         }
         match fs::entry::Entry::from_path(path.clone()) {
             // Operands sort by the path as given, like ls (elx z/a b lists b first).
-            Ok(mut entry) if path.is_dir() => {
+            Ok(mut entry) if path.is_dir() && !args.directory => {
                 entry.name = path.to_string_lossy().into_owned();
                 dirs.push(entry);
             }
@@ -109,7 +109,8 @@ fn main() -> Result<()> {
         }
     }
 
-    let with_headers = args.paths.len() > 1;
+    // ls -R names every directory, the first one included.
+    let with_headers = args.paths.len() > 1 || args.recursive;
     if !files.is_empty() {
         add_file_statuses(&mut files);
         sort_entries(&mut files, &sort_opts);
@@ -186,6 +187,8 @@ fn list_directory(
 ) -> Result<fs::walker::WalkStats> {
     let max_depth = if args.tree {
         options.depth.unwrap_or(usize::MAX)
+    } else if args.recursive {
+        usize::MAX
     } else {
         1
     };
@@ -222,8 +225,35 @@ fn list_directory(
     let (entries, stats) = walker.collect()?;
     let mut entries = filter.apply(entries);
     sort_entries(&mut entries, sort_opts);
-    render_entries(entries, args, config, options, theme);
+    if args.recursive {
+        render_sections(entries, args, config, options, theme);
+    } else {
+        render_entries(entries, args, config, options, theme);
+    }
     Ok(stats)
+}
+
+/// `-R`: this directory's entries, then each subdirectory as its own `path:` section.
+fn render_sections(
+    mut entries: Vec<fs::entry::Entry>,
+    args: &Cli,
+    config: &Config,
+    options: &DisplayOptions,
+    theme: &Theme,
+) {
+    let subdirs: Vec<_> = entries
+        .iter_mut()
+        .filter_map(|e| e.children.take().map(|children| (e.path.clone(), children)))
+        .collect();
+    render_entries(entries, args, config, options, theme);
+    for (path, children) in subdirs {
+        println!();
+        println!(
+            "{}:",
+            display::formatter::escape_terminal_text(&path.to_string_lossy())
+        );
+        render_sections(children, args, config, options, theme);
+    }
 }
 
 fn value_name<T: clap::ValueEnum>(value: T) -> String {

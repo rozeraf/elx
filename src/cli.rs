@@ -35,6 +35,18 @@ pub struct Cli {
     #[arg(short = 'a', long, action = clap::ArgAction::Count)]
     pub all: u8,
 
+    /// Show hidden files, like -a (elx never lists . and ..)
+    #[arg(short = 'A', long = "almost-all")]
+    pub almost_all: bool,
+
+    /// List directories themselves, not their contents
+    #[arg(short = 'd', long = "directory")]
+    pub directory: bool,
+
+    /// List subdirectories recursively, one section per directory (like ls -R)
+    #[arg(short = 'R', long, conflicts_with_all = ["tree", "depth"])]
+    pub recursive: bool,
+
     /// Disable all filtering: hidden files, .gitignore, ignore files and config ignore patterns
     #[arg(short = 'u', long)]
     pub unrestricted: bool,
@@ -204,7 +216,7 @@ impl Cli {
     }
 
     pub fn show_hidden(&self) -> bool {
-        self.all > 0 || self.unrestricted()
+        self.all > 0 || self.almost_all || self.unrestricted()
     }
 
     pub fn icons_overridden(&self) -> Option<When> {

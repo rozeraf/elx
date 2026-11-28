@@ -57,6 +57,8 @@ are not affected by an `ls` alias.
 | `-T`, `--tree` | Tree view. Combined with `-l`, metadata columns are printed before the tree branches. |
 | `-L`, `--depth <N>` | Maximum tree depth, N ≥ 1. Implies `--tree`. `-L 1` shows only the top level. |
 | `-1`, `--one-per-line` | Grid view prints one entry per line. |
+| `-R`, `--recursive` | Like `ls -R`: the directory's entries, then every subdirectory as its own `path:` section (in the selected grid or long view). Collapsed directories (section 6.3) are listed but get no section. Conflicts with `-T` and `--depth`. |
+| `-d`, `--directory` | List directory operands themselves (like files), not their contents: `elx -ld */`. |
 
 ### 3.2 Appearance
 
@@ -75,7 +77,7 @@ of `--x` and `--no-x` wins.
 
 | Flag | Effect |
 |---|---|
-| `-a`, `--all` | Show dotfiles. Activates the `[all]` config section. |
+| `-a`, `--all`, `-A`, `--almost-all` | Show dotfiles. Activates the `[all]` config section. `-A` is the same as `-a`: elx never lists `.` and `..`. |
 | `-aa`, `-u`, `--unrestricted` | Disable all filtering: dotfiles shown, gitignore `show`, `.ignore`/`.elxignore` off, config ignore patterns off. `--ignore` from the command line still applies. Also activates `[all]`. |
 | `-G`, `--no-git-ignore` (alias `--nogit`) | Same as `--git-ignore show`. Conflicts with `--git-ignore`. |
 | `--git-ignore <hide\|dim\|show>` | What to do with gitignored entries (section 5.2). |
