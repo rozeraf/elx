@@ -308,7 +308,7 @@ left-aligned.
 - Control characters and bidirectional formatting characters in names and symlink targets are
   escaped (`\n`, `\u{1b}`, ...), and `\` becomes `\\`, so names cannot inject terminal
   sequences and escaped output is unambiguous.
-- Name colors: directory bold blue, symlink cyan, executable bold green, other white.
+- Name colors: directory bold blue, symlink cyan, executable bold green, other files in the terminal's default color.
   Gitignored in `dim` mode: dark grey.
 - Hyperlinks: `file://` URI of the absolute path (symlinks are not resolved), percent-encoded
   except `A-Z a-z 0-9 - . _ ~ /`.

@@ -1,4 +1,4 @@
-use crossterm::style::{Color, StyledContent, Stylize};
+use crossterm::style::{Color, ContentStyle, StyledContent, Stylize};
 use std::fs::Metadata;
 
 pub struct ColorManager;
@@ -27,6 +27,7 @@ impl ColorManager {
             }
         }
 
-        name.to_string().with(Color::White)
+        // The terminal's own foreground: a fixed white is unreadable on light themes.
+        StyledContent::new(ContentStyle::new(), name.to_string())
     }
 }
