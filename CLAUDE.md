@@ -17,12 +17,27 @@ filtering via `ignore`, layered config via `figment`.
 - `cargo fmt --check` and `cargo clippy --all-targets` are clean; keep them that way.
 
 ## Git workflow
-- `main` = latest release, tagged `vX.Y.Z`. `dev` = integration branch; work there or in a feature branch off it.
-- Release: bump `version` in `Cargo.toml` + `Cargo.lock`, `make changelog TAG=vX.Y.Z`, commit `chore: release X.Y.Z`, merge into `main`, tag.
-  Pushing the tag runs `.github/workflows/release.yml`: a GitHub release with notes from `git-cliff --latest`.
-  Arch package: `~/projects/update.sh raf elx build` then `publish`, run with `main` checked out (it archives HEAD); PKGBUILD in `~/projects/elx-package/`.
+- `main` = latest release, tagged `vX.Y.Z`. `dev` = integration branch; all work happens there (or in a feature branch off it).
+- Conventional Commits. Commit on your own after each verified, logically complete step: one commit per fix or feature (two small related ones may share a commit).
 - `CHANGELOG.md` is generated (`cliff.toml`); don't edit it by hand, fix commit messages instead.
-- Conventional Commits. Commit on your own after each verified, logically complete step (split by topic). Push, merge and tag only when the user asks.
+
+### dev vs main: the user decides
+- Changes stay in `dev` until the user explicitly asks for a release ("выпусти", "релиз X.Y.Z", "merge в main").
+  Never merge into `main`, tag, push or publish the package on your own, even when the work looks finished.
+- Without a release request, the work ends with commits in `dev` (push `dev` only if asked). Say what is unreleased.
+- Version number: the one the user names. If they don't, propose one by SemVer (fix → patch; new behaviour or config change → minor, pre-1.0) and ask.
+
+### Release pipeline (once the user asked for it), in this order
+1. Changes committed in `dev`.
+2. Tests: `cargo test`, `cargo clippy --all-targets`, `cargo fmt --check` all clean; stop on any failure.
+3. Version: bump `version` in `Cargo.toml`, `cargo build` to update `Cargo.lock`.
+4. Changelog: `make changelog TAG=vX.Y.Z`, check the new section.
+5. Commit `chore: release X.Y.Z` (Cargo.toml, Cargo.lock, CHANGELOG.md).
+6. Merge: `git switch main && git merge --ff-only dev`.
+7. Tag: `git tag -s -u 8180ACCD03D345F7681D2D37DDCE5997AEB9743D -m "elx X.Y.Z" vX.Y.Z` (signed; `update.sh` verifies tags).
+8. Push: `git push origin dev main vX.Y.Z`. The tag runs `.github/workflows/release.yml`: a GitHub release with notes from `git-cliff --latest`; check it succeeded (`gh run list`).
+9. Package: with `main` still checked out (it archives HEAD), `cd ~/projects && ./update.sh raf elx build < /dev/null`, then `publish`. PKGBUILD lives in `~/projects/elx-package/`.
+10. `git switch dev`. Installing the package needs sudo: give the user `sudo pacman -Syu elx`.
 
 ## Architecture
 - `src/cli.rs`: clap definitions. Short flags in use: `l a T F G 1 o t S X v U r u D L`.
