@@ -24,22 +24,12 @@ impl From<&SortConfig> for SortOptions {
     }
 }
 
-fn natural_cmp(a: &str, b: &str, ignore_case: bool) -> std::cmp::Ordering {
+/// Digit runs compare as numbers (`v2 < v10`). Case folding is done by the caller.
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     use std::cmp::Ordering;
 
-    let a_norm: std::borrow::Cow<str> = if ignore_case {
-        a.to_lowercase().into()
-    } else {
-        a.into()
-    };
-    let b_norm: std::borrow::Cow<str> = if ignore_case {
-        b.to_lowercase().into()
-    } else {
-        b.into()
-    };
-
-    let mut a_chars = a_norm.chars().peekable();
-    let mut b_chars = b_norm.chars().peekable();
+    let mut a_chars = a.chars().peekable();
+    let mut b_chars = b.chars().peekable();
 
     loop {
         match (a_chars.peek().copied(), b_chars.peek().copied()) {
@@ -93,47 +83,58 @@ fn git_priority(status: &Option<crate::git::GitStatus>) -> u8 {
     }
 }
 
+/// Per-entry sort keys, computed once instead of in every one of the O(n log n) comparisons.
+struct Keys {
+    /// Lowercased name with `ignore_case`, otherwise unused.
+    folded_name: Option<String>,
+    extension: String,
+}
+
+impl Keys {
+    fn new(entry: &Entry, opts: &SortOptions) -> Self {
+        let uses = |key: SortKey| opts.by == key || opts.secondary_by == Some(key);
+        let by_name = uses(SortKey::Name) || uses(SortKey::NameNatural) || uses(SortKey::Extension);
+        let fold = |s: &str| {
+            if opts.ignore_case {
+                s.to_lowercase()
+            } else {
+                s.to_string()
+            }
+        };
+        Self {
+            folded_name: (by_name && opts.ignore_case).then(|| entry.name.to_lowercase()),
+            extension: if uses(SortKey::Extension) {
+                entry
+                    .path
+                    .extension()
+                    .map(|x| fold(&x.to_string_lossy()))
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            },
+        }
+    }
+
+    fn name<'a>(&'a self, entry: &'a Entry) -> &'a str {
+        self.folded_name.as_deref().unwrap_or(&entry.name)
+    }
+}
+
 /// Single key only; `compare_entries` applies grouping and reverse.
-fn cmp_by_key(a: &Entry, b: &Entry, key: SortKey, ignore_case: bool) -> std::cmp::Ordering {
+fn cmp_by_key(a: &Entry, ka: &Keys, b: &Entry, kb: &Keys, key: SortKey) -> std::cmp::Ordering {
     use std::cmp::Ordering;
 
     match key {
         SortKey::None => Ordering::Equal,
-
-        SortKey::Name => {
-            if ignore_case {
-                a.name.to_lowercase().cmp(&b.name.to_lowercase())
-            } else {
-                a.name.cmp(&b.name)
-            }
-        }
-
-        SortKey::NameNatural => natural_cmp(&a.name, &b.name, ignore_case),
-
-        SortKey::Extension => {
-            let ext = |e: &Entry| {
-                let raw = e
-                    .path
-                    .extension()
-                    .map(|x| x.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                if ignore_case { raw.to_lowercase() } else { raw }
-            };
-            ext(a).cmp(&ext(b)).then_with(|| {
-                if ignore_case {
-                    a.name.to_lowercase().cmp(&b.name.to_lowercase())
-                } else {
-                    a.name.cmp(&b.name)
-                }
-            })
-        }
-
+        SortKey::Name => ka.name(a).cmp(kb.name(b)),
+        SortKey::NameNatural => natural_cmp(ka.name(a), kb.name(b)),
+        SortKey::Extension => ka
+            .extension
+            .cmp(&kb.extension)
+            .then_with(|| ka.name(a).cmp(kb.name(b))),
         SortKey::Size => a.metadata.len().cmp(&b.metadata.len()),
-
         SortKey::Modified => a.metadata.modified().ok().cmp(&b.metadata.modified().ok()),
-
         SortKey::Created => a.metadata.created().ok().cmp(&b.metadata.created().ok()),
-
         SortKey::GitStatus => git_priority(&a.git_status).cmp(&git_priority(&b.git_status)),
     }
 }
@@ -142,7 +143,13 @@ fn is_dotfile(entry: &Entry) -> bool {
     entry.name.starts_with('.')
 }
 
-fn compare_entries(a: &Entry, b: &Entry, opts: &SortOptions) -> std::cmp::Ordering {
+fn compare_entries(
+    a: &Entry,
+    ka: &Keys,
+    b: &Entry,
+    kb: &Keys,
+    opts: &SortOptions,
+) -> std::cmp::Ordering {
     use std::cmp::Ordering;
 
     // Grouping (dirs, dotfiles) is never affected by reverse.
@@ -150,22 +157,15 @@ fn compare_entries(a: &Entry, b: &Entry, opts: &SortOptions) -> std::cmp::Orderi
         let a_dir = a.metadata.is_dir() || a.links_to_dir;
         let b_dir = b.metadata.is_dir() || b.links_to_dir;
         if a_dir != b_dir {
-            return match opts.group_dirs {
-                GroupDirs::First => {
-                    if a_dir {
-                        Ordering::Less
-                    } else {
-                        Ordering::Greater
-                    }
-                }
-                GroupDirs::Last => {
-                    if a_dir {
-                        Ordering::Greater
-                    } else {
-                        Ordering::Less
-                    }
-                }
-                GroupDirs::Mixed => unreachable!(),
+            let dirs_first = if a_dir {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            };
+            return if opts.group_dirs == GroupDirs::First {
+                dirs_first
+            } else {
+                dirs_first.reverse()
             };
         }
     }
@@ -182,30 +182,16 @@ fn compare_entries(a: &Entry, b: &Entry, opts: &SortOptions) -> std::cmp::Orderi
         }
     }
 
-    let primary = cmp_by_key(a, b, opts.by, opts.ignore_case);
-    let primary = if opts.reverse {
-        primary.reverse()
-    } else {
-        primary
-    };
-
+    let flip = |o: Ordering| if opts.reverse { o.reverse() } else { o };
+    let primary = flip(cmp_by_key(a, ka, b, kb, opts.by));
     if primary != Ordering::Equal {
         return primary;
     }
-
-    if let Some(secondary_key) = opts.secondary_by {
-        let secondary = cmp_by_key(a, b, secondary_key, opts.ignore_case);
-        return if opts.reverse {
-            secondary.reverse()
-        } else {
-            secondary
-        };
-    }
-
-    Ordering::Equal
+    opts.secondary_by
+        .map_or(Ordering::Equal, |key| flip(cmp_by_key(a, ka, b, kb, key)))
 }
 
-pub fn sort_entries(entries: &mut [Entry], opts: &SortOptions) {
+pub fn sort_entries(entries: &mut Vec<Entry>, opts: &SortOptions) {
     if matches!(opts.by, SortKey::None)
         && opts.group_dirs == GroupDirs::Mixed
         && !opts.dotfiles_first
@@ -213,7 +199,12 @@ pub fn sort_entries(entries: &mut [Entry], opts: &SortOptions) {
         return;
     }
 
-    entries.sort_by(|a, b| compare_entries(a, b, opts));
+    let mut keyed: Vec<(Keys, Entry)> = std::mem::take(entries)
+        .into_iter()
+        .map(|entry| (Keys::new(&entry, opts), entry))
+        .collect();
+    keyed.sort_by(|(ka, a), (kb, b)| compare_entries(a, ka, b, kb, opts));
+    *entries = keyed.into_iter().map(|(_, entry)| entry).collect();
 
     for entry in entries.iter_mut() {
         if let Some(children) = &mut entry.children {
@@ -227,6 +218,50 @@ mod tests {
     use super::{SortOptions, sort_entries};
     use crate::config::SortConfig;
     use crate::fs::entry::Entry;
+
+    fn sorted(names: &[&str], by: crate::config::SortKey, ignore_case: bool) -> Vec<String> {
+        let root = std::env::temp_dir().join(format!(
+            "elx-sort-keys-{}-{by:?}-{ignore_case}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut entries: Vec<Entry> = names
+            .iter()
+            .map(|name| {
+                std::fs::write(root.join(name), "").unwrap();
+                Entry::from_path(root.join(name)).unwrap()
+            })
+            .collect();
+        let config = SortConfig {
+            by,
+            ignore_case,
+            ..SortConfig::default()
+        };
+        sort_entries(&mut entries, &SortOptions::from(&config));
+        std::fs::remove_dir_all(&root).unwrap();
+        entries.into_iter().map(|e| e.name).collect()
+    }
+
+    #[test]
+    fn cached_keys_keep_case_and_natural_order() {
+        use crate::config::SortKey;
+        assert_eq!(
+            sorted(&["b10", "B2", "a"], SortKey::NameNatural, true),
+            ["a", "B2", "b10"]
+        );
+        assert_eq!(
+            sorted(&["b10", "B2", "a"], SortKey::NameNatural, false),
+            ["B2", "a", "b10"]
+        );
+        assert_eq!(
+            sorted(&["Zed", "alpha"], SortKey::Name, true),
+            ["alpha", "Zed"]
+        );
+        assert_eq!(
+            sorted(&["x.RS", "y.md", "z.rs", "noext"], SortKey::Extension, true),
+            ["noext", "y.md", "x.RS", "z.rs"]
+        );
+    }
 
     #[test]
     fn symlinks_to_directories_group_with_directories() {

@@ -24,7 +24,7 @@ Order = order of work. One commit per item (two small related ones may share).
 
 ### Performance (no asymptotic win possible: listing is Θ(n), sorting already O(n log n); cut per-file work)
 - [ ] Git status lookup canonicalizes the parent dir for every entry: do it once per directory.
-- [ ] Case-insensitive sort lowercases names on every comparison: compute keys once (`sort_by_cached_key` or precomputed keys).
+- [x] Case-insensitive sort lowercases names on every comparison: compute keys once (`sort_by_cached_key` or precomputed keys).
 - [ ] Hidden summary reads every directory a second time: count skipped entries during the walk.
 - [ ] Absolute path computed per entry (`std::path::absolute` → `getcwd`, `fs/entry.rs:30`): compute once per directory and join names. Same place as the canonicalize item.
 - [ ] `status_for_path` walks all ancestors of every entry without a status (`git.rs:34`): pass an "inside ignored dir" flag down per directory, keep a single `get` per entry.
