@@ -2,13 +2,22 @@ use crate::config::{GitIgnoreMode, SortKey};
 use clap::Parser;
 
 #[derive(Parser, Debug)]
-#[command(name = "elx", version)]
+// -h is not help: `ls -lh` muscle memory must keep working through an alias.
+#[command(name = "elx", version, disable_help_flag = true)]
 #[command(about = "A personal ls-clone in Rust with Git integration and Tree view", long_about = None)]
 pub struct Cli {
     /// Directories or files to list
     // OsString, not PathBuf: clap rejects an empty PathBuf, while ls reports `ls ''` as missing.
     #[arg(default_value = ".", value_name = "PATH")]
     pub paths: Vec<std::ffi::OsString>,
+
+    /// Print help
+    #[arg(long, action = clap::ArgAction::Help)]
+    pub help: Option<bool>,
+
+    /// Accepted for ls compatibility; sizes are always human-readable
+    #[arg(short = 'h', hide = true)]
+    pub human_readable: bool,
 
     /// Use long listing format (includes Git status)
     #[arg(short = 'l', long)]
@@ -248,6 +257,14 @@ impl Cli {
 mod tests {
     use super::Cli;
     use clap::Parser;
+
+    #[test]
+    fn short_h_is_not_help() {
+        let cli = Cli::try_parse_from(["elx", "-lh"]).unwrap();
+        assert!(cli.long && cli.human_readable);
+        let err = Cli::try_parse_from(["elx", "--help"]).unwrap_err();
+        assert_eq!(err.kind(), clap::error::ErrorKind::DisplayHelp);
+    }
 
     #[test]
     fn last_sort_option_wins_like_ls() {
