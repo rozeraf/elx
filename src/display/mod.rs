@@ -96,11 +96,12 @@ impl DisplayOptions {
         let mut group_dirs = config.sort.group_dirs;
 
         let long_mode = config.long.mode();
+        let not_tty_mode = config.when_not_tty.with_non_tty_defaults();
         let active_modes: [(bool, &ModeOverrides); 4] = [
             (cli.long, &long_mode),
             (cli.show_hidden(), &config.all),
             (cli.tree, &config.tree),
-            (!is_tty, &config.when_not_tty),
+            (!is_tty, &not_tty_mode),
         ];
         for (_, mode) in active_modes.into_iter().filter(|(on, _)| *on) {
             icons = mode.icons.unwrap_or(icons);
@@ -202,7 +203,7 @@ impl DisplayOptions {
 mod tests {
     use super::DisplayOptions;
     use crate::cli::Cli;
-    use crate::config::{Config, GitIgnoreMode, ModeOverrides, When};
+    use crate::config::{Config, GitIgnoreMode, ModeOverrides};
     use clap::Parser;
 
     fn config() -> Config {
@@ -274,15 +275,19 @@ mod tests {
     }
 
     #[test]
-    fn non_tty_section_inherits_unset_keys() {
+    fn non_tty_section_keeps_defaults_for_unset_keys() {
         let mut cfg = config();
         cfg.when_not_tty = ModeOverrides {
-            icons: Some(When::Never),
+            color: Some(true),
             ..Default::default()
         };
         let cli = Cli::try_parse_from(["elx"]).unwrap();
         let o = DisplayOptions::build(&cfg, &cli, false);
-        assert!(!o.icons && o.color && !o.one_per_line);
+        assert!(o.color, "set explicitly");
+        assert!(
+            !o.icons && o.one_per_line,
+            "unset keys keep the non-terminal defaults"
+        );
     }
 
     #[test]

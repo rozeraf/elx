@@ -180,8 +180,8 @@ directory → symlink → executable (any x bit) → other file.
 `[long]`, `[all]`, `[tree]`, `[when_not_tty]`: mode sections, all keys optional:
 `icons`, `color`, `classify`, `git_ignore`, `ignore`, `collapse`, `one_per_line`, `group_dirs`.
 Lists replace the global list rather than extending it.
-`[when_not_tty]` defaults to `icons = false`, `color = false`, `one_per_line = true` when the
-section is absent. Hyperlinks are always disabled when stdout is not a terminal.
+In `[when_not_tty]`, `icons`, `color` and `one_per_line` default to `"never"`, `false` and `true`
+per key: setting one key in the section (or via `ELX_WHEN_NOT_TTY__*`) keeps the others. Hyperlinks are always disabled when stdout is not a terminal.
 
 ### 4.4 Default template
 

@@ -309,7 +309,7 @@ fn default_columns() -> Vec<Column> {
 
 /// Keys left unset inherit the base value. Lists (`ignore`, `collapse`) replace the base list
 /// instead of extending it, so a mode can drop a pattern.
-#[derive(Deserialize, Serialize, Debug, Default)]
+#[derive(Deserialize, Serialize, Debug, Default, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct ModeOverrides {
     pub icons: Option<When>,
@@ -320,6 +320,20 @@ pub struct ModeOverrides {
     pub collapse: Option<Vec<String>>,
     pub one_per_line: Option<bool>,
     pub group_dirs: Option<GroupDirs>,
+}
+
+impl ModeOverrides {
+    /// `[when_not_tty]` keys that are not set keep the non-terminal defaults, so a section that
+    /// only sets one key (or an `ELX_WHEN_NOT_TTY__*` variable) does not bring colors into pipes.
+    pub fn with_non_tty_defaults(&self) -> ModeOverrides {
+        let defaults = default_when_not_tty();
+        ModeOverrides {
+            icons: self.icons.or(defaults.icons),
+            color: self.color.or(defaults.color),
+            one_per_line: self.one_per_line.or(defaults.one_per_line),
+            ..self.clone()
+        }
+    }
 }
 
 fn default_when_not_tty() -> ModeOverrides {
