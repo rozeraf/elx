@@ -43,7 +43,7 @@ filtering via `ignore`, layered config via `figment`.
 - `src/cli.rs`: clap definitions. Short flags in use: `l a A d R h T F G 1 o t S X v U r u D L` (`-h` is a no-op, help is `--help` only).
 - `src/config.rs`: `Config` + `get_default_config_template()` (the `--init-config` output).
 - `src/display/mod.rs`: `DisplayOptions::build` merges config → `[all]` → `[tree]` → `when_not_tty` → CLI flags (unit-tested there, `is_tty` passed in). Put new override logic here.
-- `src/fs/walker.rs`: one `WalkBuilder` per directory level (depth 1), recursion done manually. `ignore`/`collapse` patterns are `Gitignore` matchers rooted at the listed path (`filter_entry`, never applied to the root itself).
+- `src/fs/walker.rs`: one parallel `WalkBuilder` (`build_parallel`) over the whole tree; threads send entries over a channel and the tree is rebuilt from their parents (order is restored later by sorting, or by `read_dir` order for `--sort none`). Git context (status map, "inside ignored dir", nested repos) is cached per directory per thread. `ignore` patterns go through `filter_entry`, `collapse` and gitignore-hiding through `WalkState::Skip`; none apply to the listed root. Hidden-entry counting is a separate multi-threaded `read_dir` pass.
 - `src/sort.rs`: all sorting. The walker does not sort.
 - `src/git.rs`: status map keyed by canonical absolute path.
 
