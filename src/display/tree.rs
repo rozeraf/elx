@@ -1,7 +1,8 @@
-use crate::display::{Column, ColumnFormatter, DisplayOptions};
+use crate::display::long::{active_columns, header_cell, header_label, right_aligned};
+use crate::display::{Cell, Column, ColumnFormatter, DisplayOptions};
 use crate::fs::entry::Entry;
 use crate::theme::Theme;
-use std::collections::HashMap;
+use std::io::{self, Write};
 
 pub const VERTICAL: &str = "\u{2502}"; // │
 pub const BRANCH: &str = "\u{251c}"; // ├
@@ -36,175 +37,58 @@ impl<'a> TreeView<'a> {
         }
     }
 
-    pub fn render(&self) {
+    pub fn render(&self, out: &mut dyn Write) -> io::Result<()> {
         let formatter = ColumnFormatter::new(self.theme, self.options);
+        let columns: Vec<Column> = if self.options.long_view {
+            active_columns(&self.columns, self.autohide_columns, any_git(self.entries))
+                .into_iter()
+                .filter(|c| *c != Column::Name)
+                .collect()
+        } else {
+            Vec::new()
+        };
 
-        let mut active_columns = self.columns.clone();
-        if self.autohide_columns {
-            let mut empty_columns = std::collections::HashSet::new();
-            for col in &self.columns {
-                if *col == Column::Name {
-                    continue;
-                }
-                if self.is_column_empty(self.entries, *col) {
-                    empty_columns.insert(*col);
-                }
-            }
-            active_columns.retain(|c| !empty_columns.contains(c));
+        // Every cell is formatted once, in render order; the widths need all of them up front.
+        let mut widths: Vec<usize> = columns.iter().map(|c| header_label(*c).len()).collect();
+        let mut rows = Vec::new();
+        collect_rows(self.entries, &formatter, &columns, &mut widths, &mut rows);
+
+        if self.headers && !columns.is_empty() {
+            let header: Vec<Cell> = columns
+                .iter()
+                .map(|col| header_cell(*col, self.options.color))
+                .collect();
+            write_cells(out, &columns, &header, &widths)?;
+            writeln!(out)?;
         }
 
-        let mut col_widths: HashMap<Column, usize> = HashMap::new();
-        if self.options.long_view {
-            for col in &active_columns {
-                if *col == Column::Name {
-                    continue;
-                }
-                let header_len = match col {
-                    Column::Git => 3,
-                    Column::Permissions => 4,
-                    Column::Links => 4,
-                    Column::Owner => 4,
-                    Column::Group => 5,
-                    Column::Size => 4,
-                    Column::Date => 4,
-                    _ => 0,
-                };
-                col_widths.insert(*col, header_len);
-            }
-            self.calculate_widths(self.entries, &formatter, &mut col_widths, &active_columns);
-        }
-
-        if self.headers && self.options.long_view {
-            for col in &active_columns {
-                if *col == Column::Name {
-                    continue;
-                }
-                let header = match col {
-                    Column::Git => "Git",
-                    Column::Permissions => "Mode",
-                    Column::Links => "Link",
-                    Column::Owner => "User",
-                    Column::Group => "Group",
-                    Column::Size => "Size",
-                    Column::Date => "Date",
-                    _ => "",
-                };
-
-                let width = col_widths[col];
-
-                let content = if self.options.color {
-                    use crossterm::style::Stylize;
-                    header.underlined().to_string()
-                } else {
-                    header.to_string()
-                };
-
-                match col {
-                    Column::Links | Column::Size => {
-                        print!(
-                            "{}{}",
-                            " ".repeat(width.saturating_sub(header.len())),
-                            content
-                        );
-                    }
-                    _ => {
-                        print!("{}", content);
-                        print!("{}", " ".repeat(width.saturating_sub(header.len())));
-                    }
-                }
-                print!(" ");
-            }
-            println!();
-        }
-
+        let mut rows = rows.into_iter();
         for (i, entry) in self.entries.iter().enumerate() {
             let is_last = i == self.entries.len() - 1;
-            self.render_entry(entry, "", is_last, &formatter, &col_widths, &active_columns);
+            self.render_entry(
+                out, entry, "", is_last, &formatter, &columns, &widths, &mut rows,
+            )?;
         }
+        Ok(())
     }
 
-    fn is_column_empty(&self, entries: &[Entry], col: Column) -> bool {
-        for entry in entries {
-            match col {
-                Column::Git => {
-                    if entry.git_status.is_some() {
-                        return false;
-                    }
-                }
-                _ => return false,
-            }
-            if let Some(children) = &entry.children
-                && !self.is_column_empty(children, col)
-            {
-                return false;
-            }
-        }
-        true
-    }
-
-    fn calculate_widths(
-        &self,
-        entries: &[Entry],
-        formatter: &ColumnFormatter,
-        widths: &mut HashMap<Column, usize>,
-        active_columns: &[Column],
-    ) {
-        for entry in entries {
-            for col in active_columns {
-                if *col == Column::Name {
-                    continue;
-                }
-                let cell = formatter.format_column(*col, entry);
-                let current_max = widths.entry(*col).or_insert(0);
-                *current_max = (*current_max).max(cell.width);
-            }
-            if let Some(children) = &entry.children {
-                self.calculate_widths(children, formatter, widths, active_columns);
-            }
-        }
-    }
-
+    #[allow(clippy::too_many_arguments)]
     fn render_entry(
         &self,
+        out: &mut dyn Write,
         entry: &Entry,
         prefix: &str,
         is_last: bool,
         formatter: &ColumnFormatter,
-        widths: &HashMap<Column, usize>,
-        active_columns: &[Column],
-    ) {
-        if self.options.long_view {
-            for col in active_columns {
-                if *col == Column::Name {
-                    continue;
-                }
-                if let Some(&width) = widths.get(col) {
-                    let cell = formatter.format_column(*col, entry);
-                    match col {
-                        Column::Permissions | Column::Date | Column::Git => {
-                            print!("{} ", cell.content);
-                            print!("{}", " ".repeat(width.saturating_sub(cell.width)));
-                        }
-                        Column::Links | Column::Size => {
-                            print!(
-                                "{}{}",
-                                " ".repeat(width.saturating_sub(cell.width)),
-                                cell.content
-                            );
-                            print!(" ");
-                        }
-                        Column::Owner | Column::Group => {
-                            print!("{} ", cell.content);
-                            print!("{}", " ".repeat(width.saturating_sub(cell.width)));
-                        }
-                        _ => {}
-                    }
-                }
-            }
+        columns: &[Column],
+        widths: &[usize],
+        rows: &mut std::vec::IntoIter<Vec<Cell>>,
+    ) -> io::Result<()> {
+        if let Some(row) = rows.next() {
+            write_cells(out, columns, &row, widths)?;
         }
 
         let branch = if is_last { LAST_BRANCH } else { BRANCH };
-
         let name = formatter.format_column(Column::Name, entry);
         let collapsed = match (entry.collapsed, self.options.color) {
             (None, _) => String::new(),
@@ -214,28 +98,82 @@ impl<'a> TreeView<'a> {
                 format!(" {}", format!("… {count}").with(Color::DarkGrey))
             }
         };
-        println!(
-            "{}{}{}{} {}{}",
-            prefix, branch, HORIZONTAL, HORIZONTAL, name.content, collapsed
-        );
+        writeln!(
+            out,
+            "{prefix}{branch}{HORIZONTAL}{HORIZONTAL} {}{collapsed}",
+            name.content
+        )?;
 
         if let Some(children) = &entry.children {
             let next_prefix = if is_last {
-                format!("{}    ", prefix)
+                format!("{prefix}    ")
             } else {
-                format!("{}{}   ", prefix, VERTICAL)
+                format!("{prefix}{VERTICAL}   ")
             };
             for (i, child) in children.iter().enumerate() {
                 let is_last_child = i == children.len() - 1;
                 self.render_entry(
+                    out,
                     child,
                     &next_prefix,
                     is_last_child,
                     formatter,
+                    columns,
                     widths,
-                    active_columns,
-                );
+                    rows,
+                )?;
             }
         }
+        Ok(())
     }
+}
+
+fn any_git(entries: &[Entry]) -> bool {
+    entries
+        .iter()
+        .any(|e| e.git_status.is_some() || e.children.as_deref().is_some_and(any_git))
+}
+
+/// Rows in depth-first order, the order `render_entry` consumes them.
+fn collect_rows(
+    entries: &[Entry],
+    formatter: &ColumnFormatter,
+    columns: &[Column],
+    widths: &mut [usize],
+    rows: &mut Vec<Vec<Cell>>,
+) {
+    if columns.is_empty() {
+        return;
+    }
+    for entry in entries {
+        let row: Vec<Cell> = columns
+            .iter()
+            .map(|col| formatter.format_column(*col, entry))
+            .collect();
+        for (width, cell) in widths.iter_mut().zip(&row) {
+            *width = (*width).max(cell.width);
+        }
+        rows.push(row);
+        if let Some(children) = &entry.children {
+            collect_rows(children, formatter, columns, widths, rows);
+        }
+    }
+}
+
+/// Metadata columns in front of the tree branches, each followed by one space.
+fn write_cells(
+    out: &mut dyn Write,
+    columns: &[Column],
+    row: &[Cell],
+    widths: &[usize],
+) -> io::Result<()> {
+    for ((col, cell), width) in columns.iter().zip(row).zip(widths) {
+        let pad = width.saturating_sub(cell.width);
+        if right_aligned(*col) {
+            write!(out, "{:pad$}{} ", "", cell.content)?;
+        } else {
+            write!(out, "{} {:pad$}", cell.content, "")?;
+        }
+    }
+    Ok(())
 }

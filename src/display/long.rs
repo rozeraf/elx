@@ -1,7 +1,7 @@
 use crate::display::{Cell, Column, ColumnFormatter, DisplayOptions};
 use crate::fs::entry::Entry;
 use crate::theme::Theme;
-use std::collections::HashMap;
+use std::io::{self, Write};
 
 pub struct LongView<'a> {
     entries: &'a [Entry],
@@ -31,144 +31,102 @@ impl<'a> LongView<'a> {
         }
     }
 
-    pub fn render(&self) {
+    pub fn render(&self, out: &mut dyn Write) -> io::Result<()> {
         let formatter = ColumnFormatter::new(self.theme, self.options);
+        let has_git = self.entries.iter().any(|e| e.git_status.is_some());
+        let columns = active_columns(&self.columns, self.autohide_columns, has_git);
 
-        let mut table: Vec<HashMap<Column, Cell>> = Vec::new();
-        let mut col_widths: HashMap<Column, usize> = HashMap::new();
-        let mut active_columns = self.columns.clone();
-
-        if self.autohide_columns {
-            let mut empty_columns = std::collections::HashSet::new();
-            for col in &self.columns {
-                let mut all_empty = true;
-                for entry in self.entries {
-                    match col {
-                        Column::Git => {
-                            if entry.git_status.is_some() {
-                                all_empty = false;
-                                break;
-                            }
-                        }
-                        // Other columns are generally never "empty" in a way that warrants hiding
-                        _ => {
-                            all_empty = false;
-                            break;
-                        }
-                    }
+        let mut widths: Vec<usize> = columns.iter().map(|c| header_label(*c).len()).collect();
+        let table: Vec<Vec<Cell>> = self
+            .entries
+            .iter()
+            .map(|entry| {
+                let row: Vec<Cell> = columns
+                    .iter()
+                    .map(|col| formatter.format_column(*col, entry))
+                    .collect();
+                for (width, cell) in widths.iter_mut().zip(&row) {
+                    *width = (*width).max(cell.width);
                 }
-                if all_empty {
-                    empty_columns.insert(*col);
-                }
-            }
-            active_columns.retain(|c| !empty_columns.contains(c));
-        }
-
-        for col in &active_columns {
-            let header_len = match col {
-                Column::Git => 3,
-                Column::Permissions => 4,
-                Column::Links => 4,
-                Column::Owner => 4,
-                Column::Group => 5,
-                Column::Size => 4,
-                Column::Date => 4,
-                Column::Name => 4,
-            };
-            col_widths.insert(*col, header_len);
-        }
-
-        for entry in self.entries {
-            let mut row = HashMap::new();
-
-            for col in &active_columns {
-                let cell = formatter.format_column(*col, entry);
-                let current_max = col_widths.entry(*col).or_insert(0);
-                *current_max = (*current_max).max(cell.width);
-                row.insert(*col, cell);
-            }
-
-            table.push(row);
-        }
+                row
+            })
+            .collect();
 
         if self.headers {
-            for (i, col) in active_columns.iter().enumerate() {
-                let header = match col {
-                    Column::Git => "Git",
-                    Column::Permissions => "Mode",
-                    Column::Links => "Link",
-                    Column::Owner => "User",
-                    Column::Group => "Group",
-                    Column::Size => "Size",
-                    Column::Date => "Date",
-                    Column::Name => "Name",
-                };
-
-                let width = col_widths[col];
-                let is_last = i == active_columns.len() - 1;
-
-                let content = if self.options.color {
-                    use crossterm::style::Stylize;
-                    header.underlined().to_string()
-                } else {
-                    header.to_string()
-                };
-
-                match col {
-                    Column::Links | Column::Size => {
-                        print!(
-                            "{}{}",
-                            " ".repeat(width.saturating_sub(header.len())),
-                            content
-                        );
-                    }
-                    _ => {
-                        print!("{}", content);
-                        if !is_last {
-                            print!("{}", " ".repeat(width.saturating_sub(header.len())));
-                        }
-                    }
-                }
-                if !is_last {
-                    print!(" ");
-                }
-            }
-            println!();
+            let row: Vec<Cell> = columns
+                .iter()
+                .map(|col| header_cell(*col, self.options.color))
+                .collect();
+            write_row(out, &columns, &row, &widths)?;
         }
+        for row in &table {
+            write_row(out, &columns, row, &widths)?;
+        }
+        Ok(())
+    }
+}
 
-        for row in table {
-            for (i, col) in active_columns.iter().enumerate() {
-                if let Some(cell) = row.get(col) {
-                    let width = col_widths[col];
-                    let is_last = i == active_columns.len() - 1;
+/// Columns left after autohide: only the git column can be empty for every entry.
+pub(crate) fn active_columns(columns: &[Column], autohide: bool, has_git: bool) -> Vec<Column> {
+    columns
+        .iter()
+        .copied()
+        .filter(|c| !(autohide && *c == Column::Git && !has_git))
+        .collect()
+}
 
-                    match col {
-                        Column::Permissions | Column::Date | Column::Name | Column::Git => {
-                            print!("{}", cell.content);
-                            if !is_last {
-                                print!("{} ", " ".repeat(width.saturating_sub(cell.width)));
-                            }
-                        }
-                        Column::Links | Column::Size => {
-                            print!(
-                                "{}{}",
-                                " ".repeat(width.saturating_sub(cell.width)),
-                                cell.content
-                            );
-                            if !is_last {
-                                print!(" ");
-                            }
-                        }
-                        Column::Owner | Column::Group => {
-                            print!("{}", cell.content);
-                            if !is_last {
-                                print!("{} ", " ".repeat(width.saturating_sub(cell.width)));
-                            }
-                        }
-                    }
-                }
+pub(crate) fn header_label(col: Column) -> &'static str {
+    match col {
+        Column::Git => "Git",
+        Column::Permissions => "Mode",
+        Column::Links => "Link",
+        Column::Owner => "User",
+        Column::Group => "Group",
+        Column::Size => "Size",
+        Column::Date => "Date",
+        Column::Name => "Name",
+    }
+}
+
+pub(crate) fn header_cell(col: Column, color: bool) -> Cell {
+    let label = header_label(col);
+    let content = if color {
+        use crossterm::style::Stylize;
+        label.underlined().to_string()
+    } else {
+        label.to_string()
+    };
+    Cell {
+        content,
+        width: label.len(),
+    }
+}
+
+pub(crate) fn right_aligned(col: Column) -> bool {
+    matches!(col, Column::Links | Column::Size)
+}
+
+/// Cells separated by one space; the last column is not padded, so lines have no trailing blanks.
+fn write_row(
+    out: &mut dyn Write,
+    columns: &[Column],
+    row: &[Cell],
+    widths: &[usize],
+) -> io::Result<()> {
+    for (i, ((col, cell), width)) in columns.iter().zip(row).zip(widths).enumerate() {
+        let pad = width.saturating_sub(cell.width);
+        let is_last = i == columns.len() - 1;
+        if right_aligned(*col) {
+            write!(out, "{:pad$}{}", "", cell.content)?;
+        } else {
+            write!(out, "{}", cell.content)?;
+            if !is_last {
+                write!(out, "{:pad$}", "")?;
             }
-            println!();
+        }
+        if !is_last {
+            write!(out, " ")?;
         }
     }
+    writeln!(out)
 }

@@ -17,6 +17,7 @@ use display::long::LongView;
 use fs::filter::EntryFilter;
 use fs::walker::{HiddenCounts, WalkOptions, Walker};
 use sort::{SortOptions, sort_entries};
+use std::io::Write;
 use theme::Theme;
 use unicode_width::UnicodeWidthStr;
 
@@ -110,13 +111,16 @@ fn main() -> Result<()> {
     }
 
     // ls -R names every directory, the first one included.
+    // One write per line through the default line-buffered stdout costs a syscall per entry.
+    let stdout = std::io::stdout();
+    let mut out = std::io::BufWriter::new(stdout.lock());
     let with_headers = args.paths.len() > 1 || args.recursive;
     if !files.is_empty() {
         add_file_statuses(&mut files);
         sort_entries(&mut files, &sort_opts);
-        render_entries(files, &args, &config, &options, &theme);
+        render_entries(&mut out, files, &args, &config, &options, &theme)?;
         if !dirs.is_empty() {
-            println!();
+            writeln!(out)?;
         }
     }
 
@@ -125,14 +129,19 @@ fn main() -> Result<()> {
     for (i, dir) in dirs.iter().enumerate() {
         if with_headers {
             if i > 0 {
-                println!();
+                writeln!(out)?;
             }
-            println!(
+            writeln!(
+                out,
                 "{}:",
                 display::formatter::escape_terminal_text(&dir.path.to_string_lossy())
-            );
+            )?;
         }
-        let stats = list_directory(&dir.path, &args, &config, &options, &theme, &sort_opts)?;
+        // Walk errors go to stderr while the walk runs: show everything before them first.
+        out.flush()?;
+        let stats = list_directory(
+            &mut out, &dir.path, &args, &config, &options, &theme, &sort_opts,
+        )?;
         hidden.add(&stats.hidden);
         errors += stats.errors;
     }
@@ -141,14 +150,16 @@ fn main() -> Result<()> {
         && let Some(summary) = hidden_summary(&hidden)
     {
         if !std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+            out.flush()?;
             eprintln!("{summary}");
         } else if options.color {
             use crossterm::style::{Color, Stylize};
-            println!("{}", summary.with(Color::DarkGrey));
+            writeln!(out, "{}", summary.with(Color::DarkGrey))?;
         } else {
-            println!("{summary}");
+            writeln!(out, "{summary}")?;
         }
     }
+    out.flush()?;
 
     if errors > 0 {
         // process::exit skips destructors, so flush buffered (piped) output first.
@@ -178,6 +189,7 @@ fn add_file_statuses(files: &mut [fs::entry::Entry]) {
 }
 
 fn list_directory(
+    out: &mut dyn Write,
     path: &std::path::Path,
     args: &Cli,
     config: &Config,
@@ -226,34 +238,37 @@ fn list_directory(
     let mut entries = filter.apply(entries);
     sort_entries(&mut entries, sort_opts);
     if args.recursive {
-        render_sections(entries, args, config, options, theme);
+        render_sections(out, entries, args, config, options, theme)?;
     } else {
-        render_entries(entries, args, config, options, theme);
+        render_entries(out, entries, args, config, options, theme)?;
     }
     Ok(stats)
 }
 
 /// `-R`: this directory's entries, then each subdirectory as its own `path:` section.
 fn render_sections(
+    out: &mut dyn Write,
     mut entries: Vec<fs::entry::Entry>,
     args: &Cli,
     config: &Config,
     options: &DisplayOptions,
     theme: &Theme,
-) {
+) -> std::io::Result<()> {
     let subdirs: Vec<_> = entries
         .iter_mut()
         .filter_map(|e| e.children.take().map(|children| (e.path.clone(), children)))
         .collect();
-    render_entries(entries, args, config, options, theme);
+    render_entries(out, entries, args, config, options, theme)?;
     for (path, children) in subdirs {
-        println!();
-        println!(
+        writeln!(out)?;
+        writeln!(
+            out,
             "{}:",
             display::formatter::escape_terminal_text(&path.to_string_lossy())
-        );
-        render_sections(children, args, config, options, theme);
+        )?;
+        render_sections(out, children, args, config, options, theme)?;
     }
+    Ok(())
 }
 
 fn value_name<T: clap::ValueEnum>(value: T) -> String {
@@ -381,12 +396,13 @@ fn build_sort_options(config: &Config, cli: &Cli, options: &DisplayOptions) -> S
 }
 
 fn render_entries(
+    out: &mut dyn Write,
     entries: Vec<fs::entry::Entry>,
     args: &Cli,
     config: &Config,
     options: &DisplayOptions,
     theme: &Theme,
-) {
+) -> std::io::Result<()> {
     if args.tree {
         use display::tree::TreeView;
         let view = TreeView::new(
@@ -397,7 +413,7 @@ fn render_entries(
             config.long.headers,
             config.long.autohide_columns,
         );
-        view.render();
+        view.render(out)
     } else if args.long {
         let view = LongView::new(
             &entries,
@@ -407,7 +423,7 @@ fn render_entries(
             config.long.headers,
             config.long.autohide_columns,
         );
-        view.render();
+        view.render(out)
     } else {
         let terminal_width = get_terminal_width();
         let grid_entries: Vec<GridEntry> = entries
@@ -462,7 +478,7 @@ fn render_entries(
             entries: grid_entries,
             one_per_line: options.one_per_line,
         });
-        print!("{}", output);
+        out.write_all(output.as_bytes())
     }
 }
 

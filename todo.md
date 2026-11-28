@@ -5,21 +5,21 @@
 Order = order of work. One commit per item (two small related ones may share).
 
 ### Blockers
-- [ ] `-l` is ~25x slower than `ls -l` on 20k files: owner/group looked up per file. Replace the abandoned `users` crate with `uzers` and its cache.
-- [ ] `-h` prints help, so `ls -lh` through an alias breaks. Keep help on `--help`, accept `-h` as a no-op (sizes are already human-readable).
-- [ ] Regular files are bright white (`theme/colors.rs`), invisible on light themes: use the terminal's default color.
-- [ ] Drop "personal" from Cargo.toml description, clap `about`, SPEC.md.
+- [x] `-l` is ~25x slower than `ls -l` on 20k files: owner/group looked up per file. Replace the abandoned `users` crate with `uzers` and its cache.
+- [x] `-h` prints help, so `ls -lh` through an alias breaks. Keep help on `--help`, accept `-h` as a no-op (sizes are already human-readable).
+- [x] Regular files are bright white (`theme/colors.rs`), invisible on light themes: use the terminal's default color.
+- [x] Drop "personal" from Cargo.toml description, clap `about`, SPEC.md.
 
 ### Config and terminal
-- [ ] Robust config: unknown keys warn and are skipped (`serde_ignored`), a key with a bad value is dropped with an error, the rest still applies. Env: `ELX_LONG__HEADERS` style nested keys (`split("__")`), unknown `ELX_*` vars ignored silently.
-- [ ] `--color`, `--icons`, `--hyperlinks` take `auto|always|never`; `auto` honours TTY, `NO_COLOR`, `TERM=dumb`. Keep `--no-*`.
-- [ ] `icons = "auto"` by default: on when a Nerd Font is installed (file names with `NerdFont` in the fontconfig font dirs).
-- [ ] Defaults: `git_ignore = "dim"`; `collapse` by default for dependency/build/VCS dirs: `.git`, `node_modules`, `target`, `.venv`, `venv`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `.tox`, `.gradle`, `.next`, `.nuxt`, `.svelte-kit`, `.terraform`, `.zig-cache`, `zig-cache`, `.direnv`. Hyperlinks stay on.
+- [x] Robust config: unknown keys warn and are skipped (`serde_ignored`), a key with a bad value is dropped with an error, the rest still applies. Env: `ELX_LONG__HEADERS` style nested keys (`split("__")`), unknown `ELX_*` vars ignored silently.
+- [x] `--color`, `--icons`, `--hyperlinks` take `auto|always|never`; `auto` honours TTY, `NO_COLOR`, `TERM=dumb`. Keep `--no-*`.
+- [x] `icons = "auto"` by default: on when a Nerd Font is installed (file names with `NerdFont` in the fontconfig font dirs).
+- [x] Defaults: `git_ignore = "dim"`; `collapse` by default for dependency/build/VCS dirs: `.git`, `node_modules`, `target`, `.venv`, `venv`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `.tox`, `.gradle`, `.next`, `.nuxt`, `.svelte-kit`, `.terraform`, `.zig-cache`, `zig-cache`, `.direnv`. Hyperlinks stay on.
 
 ### Flags (feat)
-- [ ] `-A` (dotfiles, like `-a`).
-- [ ] `-d`: list directories themselves, not their contents (`elx -d */`).
-- [ ] `-R`: recursive listing, one `path:` section per directory like `ls -R` (unlike `-T`).
+- [x] `-A` (dotfiles, like `-a`).
+- [x] `-d`: list directories themselves, not their contents (`elx -d */`).
+- [x] `-R`: recursive listing, one `path:` section per directory like `ls -R` (unlike `-T`).
 - [ ] README: say plainly that `alias ls=elx` is not 1:1 (`-u`, `-L`, `-G` differ on purpose).
 
 ### Performance (no asymptotic win possible: listing is Θ(n), sorting already O(n log n); cut per-file work)
@@ -28,10 +28,10 @@ Order = order of work. One commit per item (two small related ones may share).
 - [ ] Hidden summary reads every directory a second time: count skipped entries during the walk.
 - [ ] Absolute path computed per entry (`std::path::absolute` → `getcwd`, `fs/entry.rs:30`): compute once per directory and join names. Same place as the canonicalize item.
 - [ ] `status_for_path` walks all ancestors of every entry without a status (`git.rs:34`): pass an "inside ignored dir" flag down per directory, keep a single `get` per entry.
-- [ ] Unbuffered output (one `write` per line): `BufWriter` over `stdout().lock()`, flush before `process::exit` and before writing to stderr.
-- [ ] `-T -l` formats every cell twice (width pass + print pass, `display/tree.rs:148-185`), so owner/group are looked up twice: collect cells once, like the long view.
+- [x] Unbuffered output (one `write` per line): `BufWriter` over `stdout().lock()`, flush before `process::exit` and before writing to stderr.
+- [x] `-T -l` formats every cell twice (width pass + print pass, `display/tree.rs:148-185`), so owner/group are looked up twice: collect cells once, like the long view.
 - [ ] `matchers.ignore.clone()` deep-copies the `GlobSet` per directory (`fs/walker.rs:165`): `Arc<Gitignore>`.
-- [ ] `HashMap<Column, Cell>` per row in long view, `HashMap` widths in tree: `Vec` indexed by active column.
+- [x] `HashMap<Column, Cell>` per row in long view, `HashMap` widths in tree: `Vec` indexed by active column.
 - [ ] Name rendering duplicated between grid (`main.rs`) and `Column::Name` (`formatter.rs`); symlink target escaped twice: one `name_cell(entry, show_target)`.
 - [ ] Small per-entry allocations: permission string (10 `String`s), icons (two `to_lowercase` + clone), `colors.rs` `to_string`, `entry.rs` double `to_string_lossy().to_string()`, grid `display_name.clone()`; `-X` allocates the extension on every comparison.
 - [ ] Repository opened twice per run (`gix::discover` + `ThreadSafeRepository::open`): return the repo from `find_repo`.
