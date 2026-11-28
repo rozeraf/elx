@@ -82,7 +82,8 @@ fn contains_nerd_font(dir: &std::path::Path, depth: usize) -> bool {
             return true;
         }
         if depth > 0
-            && entry.file_type().is_ok_and(|t| t.is_dir())
+            // Font directories are often symlinks; the depth limit stops symlink loops.
+            && entry.path().is_dir()
             && contains_nerd_font(&entry.path(), depth - 1)
         {
             return true;

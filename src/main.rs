@@ -20,7 +20,14 @@ use sort::{SortOptions, sort_entries};
 use std::io::Write;
 use theme::Theme;
 
-fn main() -> Result<()> {
+fn main() {
+    if let Err(err) = run() {
+        eprintln!("elx: {err:#}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
     // Rust ignores SIGPIPE, so `elx | head` would panic in println!. Die quietly like ls instead.
     // SAFETY: called before any other thread exists; SIG_DFL is a valid handler.
     unsafe {
@@ -51,10 +58,7 @@ fn main() -> Result<()> {
     if args.init_config {
         let config_path = Config::get_config_path();
         if config_path.exists() {
-            anyhow::bail!(
-                "elx: configuration already exists at {}",
-                config_path.display()
-            );
+            anyhow::bail!("configuration already exists at {}", config_path.display());
         }
         if let Some(parent) = config_path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -88,10 +92,13 @@ fn main() -> Result<()> {
     let mut files = Vec::new();
     let mut dirs = Vec::new();
     for path in args.paths.iter().map(std::path::PathBuf::from) {
-        if !path.exists() && !path.is_symlink() {
+        // The real reason, like ls: not only "No such file", also "Permission denied" or
+        // "Not a directory" (`elx file.txt/`).
+        if let Err(err) = std::fs::symlink_metadata(&path) {
             eprintln!(
-                "elx: cannot access '{}': No such file or directory",
-                path.display()
+                "elx: cannot access '{}': {}",
+                path.display(),
+                fs::walker::io_message(&err)
             );
             errors += 1;
             continue;
@@ -370,9 +377,9 @@ fn hidden_summary(hidden: &HiddenCounts) -> Option<String> {
     let parts: Vec<String> = [
         (hidden.dotfiles, "dotfiles", " (-a)"),
         (hidden.gitignored, "gitignored", " (-G)"),
+        (hidden.cli_pattern, "by --ignore", ""),
         (hidden.pattern, "by config pattern", " (--no-config-ignore)"),
         (hidden.ignore_files, "by ignore files", " (-u)"),
-        (hidden.cli_pattern, "by --ignore", ""),
     ]
     .into_iter()
     .filter(|(count, _, _)| *count > 0)
@@ -487,7 +494,7 @@ mod tests {
         assert_eq!(
             hidden_summary(&counts).as_deref(),
             Some(
-                "6 hidden: 3 dotfiles (-a), 2 by config pattern (--no-config-ignore), 1 by --ignore"
+                "6 hidden: 3 dotfiles (-a), 1 by --ignore, 2 by config pattern (--no-config-ignore)"
             )
         );
     }
