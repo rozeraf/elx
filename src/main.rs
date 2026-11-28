@@ -103,7 +103,11 @@ fn main() -> Result<()> {
                 files.push(entry);
             }
             Err(err) => {
-                eprintln!("elx: {}: {err}", path.display());
+                eprintln!(
+                    "elx: cannot access '{}': {}",
+                    path.display(),
+                    fs::walker::io_message(&err)
+                );
                 errors += 1;
             }
         }

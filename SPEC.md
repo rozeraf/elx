@@ -38,7 +38,7 @@ elx [OPTIONS] [PATH]...
 | Code | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | A path not found, invalid config generation, or at least one entry/directory could not be read. Unreadable entries are reported on stderr as `elx: <error>` and the rest of the listing is still printed. |
+| 1 | A path not found, invalid config generation, or at least one entry/directory could not be read. These are reported on stderr like `ls` does (`elx: cannot open directory 'x': Permission denied`, `elx: cannot access 'x': ...`) and the rest of the listing is still printed. |
 | 2 | Invalid command line (clap): unknown flag, bad value, `--depth 0`, conflicting flags. |
 | SIGPIPE | When stdout is closed (`elx \| head`), elx is killed by SIGPIPE silently, like `ls`. |
 

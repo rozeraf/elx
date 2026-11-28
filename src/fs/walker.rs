@@ -109,6 +109,36 @@ enum Found {
     Error,
 }
 
+/// Like ls: `cannot open directory 'x': Permission denied`, without repeating the path or the
+/// errno that `ignore` and `std::io` add.
+fn describe_walk_error(err: &ignore::Error) -> String {
+    match err {
+        ignore::Error::WithDepth { err, .. } => describe_walk_error(err),
+        ignore::Error::WithPath { path, err } => {
+            let what = if path.is_dir() {
+                "cannot open directory"
+            } else {
+                "cannot access"
+            };
+            let reason = match err.as_ref() {
+                ignore::Error::Io(io) => io_message(io),
+                other => describe_walk_error(other),
+            };
+            format!("{what} '{}': {reason}", path.display())
+        }
+        ignore::Error::Io(io) => io_message(io),
+        other => other.to_string(),
+    }
+}
+
+pub fn io_message(err: &std::io::Error) -> String {
+    let text = err.to_string();
+    match text.find(" (os error") {
+        Some(end) => text[..end].to_string(),
+        None => text,
+    }
+}
+
 /// Gitignore semantics: patterns are relative to `root`, later lines win, `!pattern` re-includes.
 pub fn build_matcher(root: &Path, globs: &[String]) -> Result<Gitignore> {
     let mut builder = GitignoreBuilder::new(root);
@@ -177,7 +207,7 @@ impl Shared {
             Ok(dirent) => dirent,
             Err(err) => {
                 // Like ls: report unreadable entries and keep listing the rest.
-                eprintln!("elx: {err}");
+                eprintln!("elx: {}", describe_walk_error(&err));
                 let _ = tx.send(Found::Error);
                 return WalkState::Continue;
             }
@@ -195,7 +225,11 @@ impl Shared {
         let mut entry = match Entry::with_abs_path(path.clone(), abs_path) {
             Ok(entry) => entry,
             Err(err) => {
-                eprintln!("elx: {}: {err}", path.display());
+                eprintln!(
+                    "elx: cannot access '{}': {}",
+                    path.display(),
+                    io_message(&err)
+                );
                 let _ = tx.send(Found::Failed {
                     parent,
                     name: name.to_os_string(),

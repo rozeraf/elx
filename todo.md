@@ -40,7 +40,7 @@ Order = order of work. One commit per item (two small related ones may share).
 
 ### Polish
 - [ ] Cargo.toml: `rust-version = "1.88"`, `keywords`, `categories`.
-- [ ] Error messages like ls (`cannot open directory 'x': Permission denied`), no repeated path.
+- [x] Error messages like ls (`cannot open directory 'x': Permission denied`), no repeated path.
 - [ ] Docs: README rewrite (what/why, screenshot rendered via HTML with a `$` prompt line, install: AUR/cargo/source, quick start, config, differences from ls); man page via `clap_mangen`; `--completions` visible; Makefile `PREFIX`/`DESTDIR` + man/completions install; SPEC version.
 - [ ] `.gitattributes`: `export-ignore` for `CLAUDE.md`, `todo.md`. Remove `filtering-ux.md` (implemented; leftovers moved here).
 - [ ] Bug review by a subagent over the whole 0.4.0 diff, fix findings.
