@@ -11,8 +11,7 @@ gitignore-aware filtering and a layered TOML config.
 - Platform: Linux only. Icons assume a Nerd Font.
 - Priorities: correctness first, performance second.
 - Behaviour references: GNU coreutils `ls`, eza, lsd.
-- Out of scope for now (see `todo.md`, section Later): icon/color themes in config, `-R` recursive
-  listing, directory sizes.
+- Out of scope for now: icon/color themes in config, directory sizes.
 
 ## 2. Invocation
 
@@ -346,7 +345,8 @@ way. Sorting is stable.
 ## 8. Git integration
 
 - The repository is discovered from the listed path upwards (gix). A nested repository or submodule
-  met during the walk gets its own git status and `.gitignore` rules for its subtree. Outside a repository there is no
+  met during the walk gets its own git status and `.gitignore` rules for its subtree; inside it only
+  its own status counts, even when the outer repository ignores the whole directory. Outside a repository there is no
   git status and `.gitignore` files are not honoured (`.elxignore` is).
 - Statuses: index vs HEAD (`A`, `D`, `M`) and worktree vs index (`M`, `D`), untracked (`?`),
   ignored (`!`), conflicts (`U`).
