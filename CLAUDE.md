@@ -10,7 +10,7 @@ filtering via `ignore`, layered config via `figment`.
 
 ## Commands
 - `cargo build` / `cargo test` / `cargo clippy`
-- `make install`: release build into `~/.local/bin/elx`.
+- `make install`: release build into `~/.local/bin/elx` plus man page and shell completions under `~/.local/share`; `PREFIX=/usr DESTDIR=...` for packaging.
 - `make changelog`: regenerate `CHANGELOG.md` (needs `git-cliff`).
 - Manual check: `./target/debug/elx -l`, `-T --depth 2`, `--no-color --no-icons` (no TTY changes the defaults, see `[when_not_tty]`).
 - Integration tests are in `tests/` (one file per topic: `git_status.rs`, `filtering.rs`, `multiple_paths.rs`, ...); unit tests sit next to the code.
@@ -63,4 +63,4 @@ filtering via `ignore`, layered config via `figment`.
 ## Context files
 - `SPEC.md`: full behaviour specification; update it together with any user-visible change.
 - `todo.md`: task checklist.
-- `filtering-ux.md`: design notes (in Russian) behind the filtering/UX features; implemented, see `todo.md` for what changed vs the plan.
+- `CLAUDE.md` and `todo.md` are `export-ignore` (`.gitattributes`): not in release archives.

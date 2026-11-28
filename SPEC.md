@@ -1,6 +1,6 @@
 # elx specification
 
-Version 0.2.0. This document describes the behaviour of the current code; where it disagrees with
+This document describes the behaviour of the current code; where it disagrees with
 README.md or the config template, the code (and this file) is what actually happens.
 
 ## 1. Scope
