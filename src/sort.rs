@@ -187,8 +187,15 @@ fn compare_entries(
     if primary != Ordering::Equal {
         return primary;
     }
-    opts.secondary_by
-        .map_or(Ordering::Equal, |key| flip(cmp_by_key(a, ka, b, kb, key)))
+    let secondary = opts
+        .secondary_by
+        .map_or(Ordering::Equal, |key| flip(cmp_by_key(a, ka, b, kb, key)));
+    if secondary != Ordering::Equal || opts.by == SortKey::None {
+        return secondary;
+    }
+    // Like ls, equal keys (same size, same mtime, names equal but for case) fall back to the
+    // exact name, so the order does not depend on the order the parallel walk found entries in.
+    flip(a.name.cmp(&b.name))
 }
 
 pub fn sort_entries(entries: &mut Vec<Entry>, opts: &SortOptions) {
@@ -260,6 +267,15 @@ mod tests {
         assert_eq!(
             sorted(&["x.RS", "y.md", "z.rs", "noext"], SortKey::Extension, true),
             ["noext", "y.md", "x.RS", "z.rs"]
+        );
+        // Equal keys fall back to the exact name, whatever order the entries came in.
+        assert_eq!(
+            sorted(&["readme", "README", "Readme"], SortKey::Name, true),
+            ["README", "Readme", "readme"]
+        );
+        assert_eq!(
+            sorted(&["b", "c", "a"], SortKey::Size, false),
+            ["a", "b", "c"]
         );
     }
 

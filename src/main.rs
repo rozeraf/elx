@@ -228,6 +228,7 @@ fn list_directory(
             cli_ignore_globs: args.ignore.clone(),
             collapse_globs: options.collapse_globs.clone(),
             count_hidden: options.hidden_summary,
+            fs_order: sort_opts.by == config::SortKey::None,
         },
     );
     if args.changed && git::find_repo(path).is_none() {

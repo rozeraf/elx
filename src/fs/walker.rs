@@ -21,6 +21,8 @@ pub struct WalkOptions {
     pub collapse_globs: Vec<String>,
     /// Count entries the walk skipped (costs one extra `read_dir` per directory).
     pub count_hidden: bool,
+    /// Keep the filesystem order (`--sort none`); the parallel walk does not preserve it.
+    pub fs_order: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -400,8 +402,32 @@ impl Walker {
         if self.opts.count_hidden {
             stats.hidden = count_all_hidden(&shared, &descended, &children, &failed);
         }
+        if self.opts.fs_order {
+            restore_fs_order(&mut children);
+        }
         let entries = attach(&self.path, &mut children, &descended);
         Ok((entries, stats))
+    }
+}
+
+/// Re-reads each directory once: `read_dir` gives the same order every time on an unchanged
+/// directory, which is the order `ls -U` shows.
+fn restore_fs_order(children: &mut HashMap<PathBuf, Vec<Entry>>) {
+    for (dir, list) in children.iter_mut() {
+        let Ok(read) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        let position: HashMap<OsString, usize> = read
+            .flatten()
+            .enumerate()
+            .map(|(i, dirent)| (dirent.file_name(), i))
+            .collect();
+        list.sort_by_key(|e| {
+            e.path
+                .file_name()
+                .and_then(|name| position.get(name).copied())
+                .unwrap_or(usize::MAX)
+        });
     }
 }
 
@@ -480,6 +506,7 @@ mod tests {
                 cli_ignore_globs: vec!["*.tmp".into()],
                 collapse_globs: vec!["collapsed".into()],
                 count_hidden: true,
+                fs_order: false,
             },
         );
         walker.collect().unwrap().1.hidden

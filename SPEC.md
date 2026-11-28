@@ -340,7 +340,9 @@ numbers: `v2 < v10`), `extension` (then name), `size`, `modified`, `created`,
 `git_status` (U, M, A, D, ?, !, clean), `none` (filesystem order).
 `-t` and `-S` set `reverse` so that the natural "newest/largest first" order comes out;
 `-r` then flips whatever is in effect. In tree view every directory's children are sorted the same
-way. Sorting is stable.
+way. Entries whose keys are equal (same size, same time, names equal but for case) are ordered by
+the exact name, also reversed by `-r`, so the order never depends on the walk. `none` keeps the
+order the filesystem returns (`read_dir`), like `ls -U`.
 
 ## 8. Git integration
 
