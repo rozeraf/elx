@@ -423,7 +423,8 @@ left-aligned.
 - Control characters and bidirectional formatting characters in names and symlink targets are
   escaped (`\n`, `\u{1b}`, ...), and `\` becomes `\\`, so names cannot inject terminal
   sequences and escaped output is unambiguous. Bytes that are not valid UTF-8 are shown as `\xNN`
-  (`bad\xffname`), not replaced, so two such names never look the same; the same applies to
+  (`bad\xffname`), not replaced, so two such names never look the same; owner and group names
+  are escaped the same way; icons from a theme with control or bidirectional characters are refused; the same applies to
   directory headers. Sorting compares names as text with those bytes replaced, then by the raw bytes.
 - Name colors come from the theme (section 4.5), by entry kind, checked in this order: broken
   symlink, symlink to a directory, symlink, directory, FIFO, socket, block or character device,

@@ -8,8 +8,6 @@ One commit per item (two small related ones may share).
 In this order; every fix with a regression test where it makes sense.
 
 ### Security
-- [ ] Theme icon glyphs are printed raw (`[theme.icons] dir = "\u001b]0;x\u0007"`): reject control and bidi characters.
-- [ ] Owner/group names are printed unescaped and measured in bytes (`len()`): escape them and use display width.
 
 ### Bugs
 - [ ] Repeated flags are a clap error (`elx -ll`, `-1 -1`, `-tt`; breaks `alias ls='elx -l'` + `ls -l`): `args_override_self`.

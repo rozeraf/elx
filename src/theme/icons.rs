@@ -498,9 +498,21 @@ fn toml_string(text: &str) -> String {
     out
 }
 
+/// A theme file may come from anywhere: a glyph with control or bidi characters could drive the
+/// terminal, so it is refused rather than escaped (escaped, it would not be an icon anyway).
 fn glyph(key: &str, value: &Value, problems: &mut Vec<String>) -> Option<String> {
     match value {
-        Value::String(_, text) if !text.is_empty() => Some(text.clone()),
+        Value::String(_, text)
+            if !text.is_empty() && !text.chars().any(crate::display::formatter::is_unsafe_char) =>
+        {
+            Some(text.clone())
+        }
+        Value::String(_, text) if !text.is_empty() => {
+            problems.push(format!(
+                "`{key}`: control or bidirectional characters are not allowed in an icon; key ignored"
+            ));
+            None
+        }
         _ => {
             problems.push(format!("`{key}`: expected a non-empty string; key ignored"));
             None
@@ -548,6 +560,26 @@ fn contains_nerd_font(dir: &std::path::Path, depth: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{DIRS, EXTENSIONS, IconManager, NAMES, TYPES};
+
+    #[test]
+    fn icons_with_terminal_controls_are_refused() {
+        use figment::providers::{Format, Toml};
+        let file: crate::config::ThemeFile = figment::Figment::from(Toml::string(
+            "[icons]\ndir = \"\\u001b]0;x\\u0007\"\nfile = \"a\\u202eb\"\n[icons.names]\nok = \"\\uf115\"\n",
+        ))
+        .extract()
+        .unwrap();
+        let mut icons = IconManager::new();
+        let mut problems = Vec::new();
+        icons.apply(&file.icons, "icons", &mut problems);
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(
+            problems.iter().all(|p| p.contains("not allowed")),
+            "{problems:?}"
+        );
+        assert_eq!(icons.kinds[0], TYPES[0].2, "the built-in dir icon stays");
+        assert!(icons.names.contains_key("ok"));
+    }
 
     #[test]
     fn overrides_come_first_at_each_step() {

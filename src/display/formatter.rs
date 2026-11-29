@@ -42,13 +42,17 @@ pub fn escape_terminal_os(text: &std::ffi::OsStr) -> String {
     out
 }
 
+/// Control characters and the bidirectional formatting characters that reorder what follows.
+pub fn is_unsafe_char(ch: char) -> bool {
+    ch.is_control()
+        || matches!(ch, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Escape terminal controls and bidirectional formatting without changing filesystem paths.
 pub fn escape_terminal_text(text: &str) -> String {
     let mut escaped = String::new();
     for ch in text.chars() {
-        if ch.is_control()
-            || matches!(ch, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        {
+        if is_unsafe_char(ch) {
             escaped.extend(ch.escape_default());
         } else if ch == '\\' {
             escaped.push_str("\\\\");
@@ -217,10 +221,10 @@ impl<'a> ColumnFormatter<'a> {
                 let owner_name = self
                     .users
                     .get_user_by_uid(uid)
-                    .map(|u| u.name().to_string_lossy().into_owned())
+                    .map(|u| escape_terminal_os(u.name()))
                     .unwrap_or_else(|| uid.to_string());
 
-                let width = owner_name.len();
+                let width = owner_name.width();
                 let content = if !self.options.color {
                     owner_name
                 } else {
@@ -234,10 +238,10 @@ impl<'a> ColumnFormatter<'a> {
                 let group_name = self
                     .users
                     .get_group_by_gid(gid)
-                    .map(|g| g.name().to_string_lossy().into_owned())
+                    .map(|g| escape_terminal_os(g.name()))
                     .unwrap_or_else(|| gid.to_string());
 
-                let width = group_name.len();
+                let width = group_name.width();
                 let content = if !self.options.color {
                     group_name
                 } else {
