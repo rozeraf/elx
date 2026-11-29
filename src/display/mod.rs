@@ -7,7 +7,8 @@ pub use formatter::{Cell, Column, ColumnFormatter};
 
 use crate::cli::Cli;
 use crate::config::{
-    Config, GitIgnoreMode, GroupDirs, HyperlinkConfig, ModeOverrides, PermissionsFormat, When,
+    Config, GitIgnoreMode, GroupDirs, HyperlinkConfig, ModeOverrides, PermissionsFormat,
+    SortConfig, When,
 };
 use std::io::{IsTerminal, stderr, stdout};
 use terminal_size::{Width, terminal_size};
@@ -56,7 +57,9 @@ pub struct DisplayOptions {
     pub collapse_globs: Vec<String>,
     pub hidden_summary: bool,
     pub permissions_format: PermissionsFormat,
-    pub group_dirs: GroupDirs,
+    /// Config sort settings after the mode sections, with the CLI grouping flags applied;
+    /// the other sort flags are applied in `build_sort_options`.
+    pub sort: SortConfig,
 }
 
 impl DisplayOptions {
@@ -93,7 +96,7 @@ impl DisplayOptions {
         let long_view = cli.long;
         let mut ignore_globs = config.ignore.clone();
         let mut collapse_globs = config.collapse.clone();
-        let mut group_dirs = config.sort.group_dirs;
+        let mut sort = config.sort.clone();
 
         let long_mode = config.long.mode();
         let not_tty_mode = config.when_not_tty.with_non_tty_defaults();
@@ -109,7 +112,10 @@ impl DisplayOptions {
             classify = mode.classify.unwrap_or(classify);
             git_ignore = mode.git_ignore.unwrap_or(git_ignore);
             one_per_line = mode.one_per_line.unwrap_or(one_per_line);
-            group_dirs = mode.group_dirs.unwrap_or(group_dirs);
+            depth = mode.depth.map(std::num::NonZeroUsize::get).or(depth);
+            mode.hyperlinks.apply(&mut hyperlinks);
+            sort.group_dirs = mode.group_dirs.unwrap_or(sort.group_dirs);
+            mode.sort.apply(&mut sort);
             if let Some(globs) = &mode.ignore {
                 ignore_globs = globs.clone();
             }
@@ -167,11 +173,11 @@ impl DisplayOptions {
         collapse_globs.extend(cli.collapse.clone());
 
         if cli.dirs_first {
-            group_dirs = GroupDirs::First;
+            sort.group_dirs = GroupDirs::First;
         } else if cli.dirs_last {
-            group_dirs = GroupDirs::Last;
+            sort.group_dirs = GroupDirs::Last;
         } else if cli.dirs_mixed {
-            group_dirs = GroupDirs::Mixed;
+            sort.group_dirs = GroupDirs::Mixed;
         }
 
         let mut permissions_format = config.long.permissions_format;
@@ -194,7 +200,7 @@ impl DisplayOptions {
             collapse_globs,
             hidden_summary: config.show_hidden_summary && is_tty,
             permissions_format,
-            group_dirs,
+            sort,
         }
     }
 }
@@ -352,7 +358,7 @@ mod tests {
         let build = |args: &[&str]| {
             let cli =
                 Cli::try_parse_from(std::iter::once("elx").chain(args.iter().copied())).unwrap();
-            DisplayOptions::build(&cfg, &cli, true).group_dirs
+            DisplayOptions::build(&cfg, &cli, true).sort.group_dirs
         };
         assert_eq!(build(&[]), GroupDirs::First);
         assert_eq!(build(&["-l"]), GroupDirs::Mixed);
@@ -360,6 +366,37 @@ mod tests {
         assert_eq!(build(&["-lT"]), GroupDirs::Last);
         assert_eq!(build(&["-lT", "--dirs-first"]), GroupDirs::First);
         assert_eq!(build(&["-l", "--dirs-last"]), GroupDirs::Last);
+    }
+
+    #[test]
+    fn depth_hyperlinks_and_sort_per_mode() {
+        use crate::config::{GroupDirs, SortKey};
+        let mut cfg = config();
+        cfg.depth = std::num::NonZeroUsize::new(5);
+        cfg.tree.depth = std::num::NonZeroUsize::new(2);
+        cfg.tree.hyperlinks.files = Some(false);
+        cfg.tree.sort.by = Some(SortKey::Size);
+        cfg.tree.group_dirs = Some(GroupDirs::Last);
+        cfg.tree.sort.group_dirs = Some(GroupDirs::Mixed);
+        cfg.long.hyperlinks.enabled = Some(false);
+        let build = |args: &[&str]| {
+            let cli =
+                Cli::try_parse_from(std::iter::once("elx").chain(args.iter().copied())).unwrap();
+            DisplayOptions::build(&cfg, &cli, true)
+        };
+        let o = build(&[]);
+        assert_eq!(o.depth, Some(5));
+        assert!(o.hyperlinks.enabled && o.hyperlinks.files);
+        assert_eq!(o.sort.by, SortKey::Name);
+        let o = build(&["-T"]);
+        assert_eq!(o.depth, Some(2));
+        assert!(o.hyperlinks.enabled && !o.hyperlinks.files);
+        assert_eq!(o.sort.by, SortKey::Size);
+        assert_eq!(o.sort.group_dirs, GroupDirs::Mixed, "sort.group_dirs wins");
+        assert!(!o.sort.reverse);
+        assert_eq!(build(&["-T", "-L", "3"]).depth, Some(3));
+        assert!(!build(&["-l"]).hyperlinks.enabled);
+        assert!(build(&["-l", "--hyperlinks"]).hyperlinks.enabled);
     }
 
     #[test]

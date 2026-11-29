@@ -178,10 +178,17 @@ directory → symlink → executable (any x bit) → other file.
 `group_dirs` (`first` / `last` / `mixed`, default `first`), `dotfiles_first` (false).
 
 `[long]`, `[all]`, `[tree]`, `[when_not_tty]`: mode sections, all keys optional:
-`icons`, `color`, `classify`, `git_ignore`, `ignore`, `collapse`, `one_per_line`, `group_dirs`.
-Lists replace the global list rather than extending it.
+`icons`, `color`, `classify`, `git_ignore`, `ignore`, `collapse`, `one_per_line`, `group_dirs`,
+`depth`, and the `[hyperlinks]` and `[sort]` keys as subtables (`[tree.sort]`,
+`[long.hyperlinks]`; `ELX_TREE__SORT__BY=size`). Subtable keys left unset inherit one by one,
+like the other mode keys.
+Lists replace the global list rather than extending it. `group_dirs` and `sort.group_dirs` set the
+same value; when a section has both, `sort.group_dirs` wins.
+A `depth` in a mode section limits the tree but does not turn tree view on (only `-L`/`--depth` do).
 In `[when_not_tty]`, `icons`, `color` and `one_per_line` default to `"never"`, `false` and `true`
-per key: setting one key in the section (or via `ELX_WHEN_NOT_TTY__*`) keeps the others. Hyperlinks are always disabled when stdout is not a terminal.
+per key: setting one key in the section (or via `ELX_WHEN_NOT_TTY__*`) keeps the others. Hyperlinks are always disabled when stdout is not a terminal
+unless `--hyperlinks=always` is given, so `hyperlinks.enabled` has no effect in `[when_not_tty]`;
+its per-type keys still apply with `--hyperlinks=always`.
 
 ### 4.4 Default template
 

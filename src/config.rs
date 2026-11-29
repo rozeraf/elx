@@ -35,6 +35,27 @@ impl Default for HyperlinkConfig {
     }
 }
 
+/// `[hyperlinks]` inside a mode section: the same keys, each optional.
+#[derive(Deserialize, Serialize, Debug, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct HyperlinkOverrides {
+    pub enabled: Option<bool>,
+    pub files: Option<bool>,
+    pub dirs: Option<bool>,
+    pub symlinks: Option<bool>,
+    pub executables: Option<bool>,
+}
+
+impl HyperlinkOverrides {
+    pub fn apply(&self, base: &mut HyperlinkConfig) {
+        base.enabled = self.enabled.unwrap_or(base.enabled);
+        base.files = self.files.unwrap_or(base.files);
+        base.dirs = self.dirs.unwrap_or(base.dirs);
+        base.symlinks = self.symlinks.unwrap_or(base.symlinks);
+        base.executables = self.executables.unwrap_or(base.executables);
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize, clap::ValueEnum)]
 #[serde(rename_all = "snake_case")]
 #[value(rename_all = "snake_case")]
@@ -93,6 +114,29 @@ impl Default for SortConfig {
             group_dirs: GroupDirs::First,
             dotfiles_first: false,
         }
+    }
+}
+
+/// `[sort]` inside a mode section: the same keys, each optional.
+#[derive(Deserialize, Serialize, Debug, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct SortOverrides {
+    pub by: Option<SortKey>,
+    pub secondary_by: Option<SortKey>,
+    pub ignore_case: Option<bool>,
+    pub reverse: Option<bool>,
+    pub group_dirs: Option<GroupDirs>,
+    pub dotfiles_first: Option<bool>,
+}
+
+impl SortOverrides {
+    pub fn apply(&self, base: &mut SortConfig) {
+        base.by = self.by.unwrap_or(base.by);
+        base.secondary_by = self.secondary_by.or(base.secondary_by);
+        base.ignore_case = self.ignore_case.unwrap_or(base.ignore_case);
+        base.reverse = self.reverse.unwrap_or(base.reverse);
+        base.group_dirs = self.group_dirs.unwrap_or(base.group_dirs);
+        base.dotfiles_first = self.dotfiles_first.unwrap_or(base.dotfiles_first);
     }
 }
 
@@ -258,6 +302,11 @@ pub struct LongConfig {
     pub collapse: Option<Vec<String>>,
     pub one_per_line: Option<bool>,
     pub group_dirs: Option<GroupDirs>,
+    pub depth: Option<std::num::NonZeroUsize>,
+    #[serde(default)]
+    pub hyperlinks: HyperlinkOverrides,
+    #[serde(default)]
+    pub sort: SortOverrides,
 }
 
 impl LongConfig {
@@ -271,6 +320,9 @@ impl LongConfig {
             collapse: self.collapse.clone(),
             one_per_line: self.one_per_line,
             group_dirs: self.group_dirs,
+            depth: self.depth,
+            hyperlinks: self.hyperlinks.clone(),
+            sort: self.sort.clone(),
         }
     }
 }
@@ -290,6 +342,9 @@ impl Default for LongConfig {
             collapse: None,
             one_per_line: None,
             group_dirs: None,
+            depth: None,
+            hyperlinks: HyperlinkOverrides::default(),
+            sort: SortOverrides::default(),
         }
     }
 }
@@ -319,7 +374,13 @@ pub struct ModeOverrides {
     pub ignore: Option<Vec<String>>,
     pub collapse: Option<Vec<String>>,
     pub one_per_line: Option<bool>,
+    /// Kept since 0.2.1; `sort.group_dirs` in the same section wins over it.
     pub group_dirs: Option<GroupDirs>,
+    pub depth: Option<std::num::NonZeroUsize>,
+    #[serde(default)]
+    pub hyperlinks: HyperlinkOverrides,
+    #[serde(default)]
+    pub sort: SortOverrides,
 }
 
 impl ModeOverrides {
@@ -583,7 +644,8 @@ dotfiles_first = false
 # Per-mode overrides: keys set here replace the values above while the mode is active.
 # Applied in order: [long] (-l), [all] (-a), [tree] (-T), [when_not_tty] (output is not a terminal),
 # then CLI flags.
-# Supported keys: icons, color, classify, git_ignore, ignore, collapse, one_per_line, group_dirs.
+# Supported keys: icons, color, classify, git_ignore, ignore, collapse, one_per_line, group_dirs,
+# depth, plus the [hyperlinks] and [sort] keys as subtables ([tree.sort], [long.hyperlinks]).
 # Lists (ignore, collapse) replace the global list.
 [all]
 # classify = true
@@ -592,6 +654,10 @@ dotfiles_first = false
 # git_ignore = "dim"
 # collapse = ["target", "node_modules", ".git"]
 # group_dirs = "first"
+# depth = 3
+
+# [tree.sort]
+# by = "name"
 
 [when_not_tty]
 # Output redirected to a file or pipe. Hyperlinks are always disabled here.
@@ -708,6 +774,19 @@ mod tests {
         let template = parse(Config::get_default_config_template());
         assert_eq!(template.collapse, config.collapse);
         assert_eq!(template.git_ignore, config.git_ignore);
+    }
+
+    #[test]
+    fn mode_sections_accept_depth_hyperlinks_and_sort() {
+        let (config, problems) = load(
+            "[tree]\ndepth = 2\n[tree.sort]\nby = \"size\"\nreverse = true\n[long.hyperlinks]\nenabled = false\n[all.sort]\nbogus = 1\n",
+        );
+        assert_eq!(config.tree.depth.map(|d| d.get()), Some(2));
+        assert_eq!(config.tree.sort.by, Some(super::SortKey::Size));
+        assert_eq!(config.tree.sort.reverse, Some(true));
+        assert!(config.tree.sort.group_dirs.is_none());
+        assert_eq!(config.long.mode().hyperlinks.enabled, Some(false));
+        assert_eq!(problems, ["unknown key `all.sort.bogus` ignored"]);
     }
 
     #[test]

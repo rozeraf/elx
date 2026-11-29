@@ -76,16 +76,12 @@ fn run() -> Result<()> {
     if args.print_config {
         print!(
             "{}",
-            effective_config(
-                &options,
-                &build_sort_options(&config, &args, &options),
-                &args
-            )
+            effective_config(&options, &build_sort_options(&args, &options), &args)
         );
         return Ok(());
     }
     let theme = Theme::new();
-    let sort_opts = build_sort_options(&config, &args, &options);
+    let sort_opts = build_sort_options(&args, &options);
 
     // Like ls: file operands first as one list, then each directory under a "path:" header.
     let mut errors = 0;
@@ -388,8 +384,8 @@ fn hidden_summary(hidden: &HiddenCounts) -> Option<String> {
     (!parts.is_empty()).then(|| format!("{} hidden: {}", hidden.total(), parts.join(", ")))
 }
 
-fn build_sort_options(config: &Config, cli: &Cli, options: &DisplayOptions) -> SortOptions {
-    let mut opts = SortOptions::from(&config.sort);
+fn build_sort_options(cli: &Cli, options: &DisplayOptions) -> SortOptions {
+    let mut opts = SortOptions::from(&options.sort);
 
     let (cli_key, shorthand_forces_reverse) = cli.resolve_sort_key();
     if let Some(key) = cli_key {
@@ -402,8 +398,6 @@ fn build_sort_options(config: &Config, cli: &Cli, options: &DisplayOptions) -> S
     if cli.reverse {
         opts.reverse = !opts.reverse;
     }
-
-    opts.group_dirs = options.group_dirs;
 
     if cli.dotfiles_first {
         opts.dotfiles_first = true;
@@ -478,7 +472,7 @@ mod tests {
         let mut config = Config::default();
         config.sort.reverse = config_reverse;
         let options = crate::display::DisplayOptions::new(&config, &cli);
-        build_sort_options(&config, &cli, &options).reverse
+        build_sort_options(&cli, &options).reverse
     }
 
     #[test]

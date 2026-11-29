@@ -104,6 +104,7 @@ classify = true
 
 [tree]                        # only with -T
 collapse = ["target", "node_modules", "dist"]
+depth = 3                     # [tree.sort] and [tree.hyperlinks] work too
 ```
 
 Layers apply in this order, later ones win: config → `[long]` → `[all]` → `[tree]` →
