@@ -1,5 +1,11 @@
 # elx
 
+[![AUR elx](https://img.shields.io/aur/version/elx?label=AUR%20elx&logo=archlinux)](https://aur.archlinux.org/packages/elx)
+[![AUR elx-bin](https://img.shields.io/aur/version/elx-bin?label=AUR%20elx-bin&logo=archlinux)](https://aur.archlinux.org/packages/elx-bin)
+[![Release](https://img.shields.io/github/v/release/rozeraf/elx)](https://github.com/rozeraf/elx/releases/latest)
+[![CI](https://github.com/rozeraf/elx/actions/workflows/ci.yml/badge.svg)](https://github.com/rozeraf/elx/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/rozeraf/elx)](LICENSE)
+
 A fast, configurable `ls` replacement for Linux, with git status, a tree view and
 gitignore-aware filtering.
 
@@ -46,8 +52,15 @@ cargo install --locked --git https://github.com/rozeraf/elx
 from the [GitHub releases](https://github.com/rozeraf/elx/releases) holds the binary, the man page,
 completions and these docs; checksums are next to it (`.b2`, `.sha256`).
 
-**Arch Linux:** `pacman -S elx` from the [raf](https://github.com/rozeraf/raf-repo) repository
-(see its README for the signing key and the `pacman.conf` section).
+**Arch Linux:** from the AUR, built from source ([elx](https://aur.archlinux.org/packages/elx)) or
+the prebuilt release binary ([elx-bin](https://aur.archlinux.org/packages/elx-bin)):
+
+```sh
+yay -S elx        # or: paru -S elx-bin
+```
+
+Or `pacman -S elx` from the [raf](https://github.com/rozeraf/raf-repo) repository (see its README
+for the signing key and the `pacman.conf` section).
 
 Icons need a [Nerd Font](https://www.nerdfonts.com/). With the default `icons = "auto"`, elx
 turns icons on when a Nerd Font is installed; if your terminal uses another font, set
@@ -135,4 +148,5 @@ names in terminals that support OSC 8) can be limited by entry type in `[hyperli
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE). The crates compiled into the binary and their licenses are listed in
+[THIRD-PARTY-LICENSES.html](THIRD-PARTY-LICENSES.html).
