@@ -202,13 +202,14 @@ fn size_bounds_keep_files_and_the_dirs_leading_to_them() {
 fn total_size_feeds_size_bounds_and_bytes_shows_exact_sizes() {
     let fixture = Fixture::new(&["small/empty.txt"], "");
     std::fs::create_dir_all(fixture.0.join("files/big/deep")).unwrap();
-    std::fs::write(fixture.0.join("files/big/deep/blob"), "x".repeat(5000)).unwrap();
+    std::fs::write(fixture.0.join("files/big/deep/blob"), "x".repeat(50_000)).unwrap();
+    // Above a directory's own size on any file system (4096 on ext4, less on btrfs).
     assert_eq!(
-        fixture.list(&["-D", "--larger", "1K", "--total-size"]),
+        fixture.list(&["-D", "--larger", "20K", "--total-size"]),
         ["big", "deep"]
     );
     assert!(
-        fixture.list(&["-D", "--larger", "1K"]).is_empty(),
+        fixture.list(&["-D", "--larger", "20K"]).is_empty(),
         "own size without the flag"
     );
     let output = fixture.run(&["-l", "--bytes", "--total-size", "-D"]);
@@ -216,7 +217,7 @@ fn total_size_feeds_size_bounds_and_bytes_shows_exact_sizes() {
     assert!(
         stdout
             .lines()
-            .any(|l| l.contains(" 5000 ") && l.ends_with(" big")),
+            .any(|l| l.contains(" 50000 ") && l.ends_with(" big")),
         "{stdout}"
     );
     assert!(
