@@ -437,8 +437,10 @@ size 0 with no time, and size and time filters never match it.
 
 - Control characters, bidirectional formatting characters and invisible ones that make names look
   alike (zero-width space U+200B, word joiner and invisible operators U+2060–2064, BOM U+FEFF, soft
-  hyphen U+00AD, U+180E) in names and symlink targets are escaped (`\n`, `\u{1b}`, `\u{200b}`, ...);
-  ZWJ and ZWNJ are kept, emoji sequences and several scripts need them; and `\` becomes `\\`, so names cannot inject terminal
+  hyphen U+00AD, Hangul fillers U+115F/U+1160/U+3164/U+FFA0, line and paragraph separators
+  U+2028/U+2029, U+034F, U+17B4/U+17B5, U+180E, U+E0001) in names and symlink targets are escaped
+  (`\n`, `\u{1b}`, `\u{200b}`, ...); ZWJ, ZWNJ, variation selectors and tag characters are kept,
+  emoji sequences, flags and several scripts need them; and `\` becomes `\\`, so names cannot inject terminal
   sequences and escaped output is unambiguous. Bytes that are not valid UTF-8 are shown as `\xNN`
   (`bad\xffname`), not replaced, so two such names never look the same; owner and group names
   are escaped the same way; icons from a theme with control or bidirectional characters are refused; the same applies to

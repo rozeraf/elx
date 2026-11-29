@@ -44,12 +44,24 @@ pub fn escape_terminal_os(text: &std::ffi::OsStr) -> String {
 
 /// Control characters, the bidirectional formatting characters that reorder what follows, and
 /// invisible characters that make two names look the same (zero-width space, word joiner, BOM,
-/// soft hyphen). ZWJ and ZWNJ stay: emoji sequences and several scripts need them.
+/// soft hyphen, Hangul fillers, line and paragraph separators). ZWJ, ZWNJ, variation selectors and
+/// tag characters stay: emoji sequences, flags and several scripts need them.
 pub fn is_unsafe_char(ch: char) -> bool {
     ch.is_control()
         || matches!(
             ch,
-            '\u{00ad}' | '\u{180e}' | '\u{200b}' | '\u{2060}'..='\u{2064}' | '\u{feff}'
+            '\u{00ad}'
+                | '\u{034f}'
+                | '\u{115f}'
+                | '\u{1160}'
+                | '\u{17b4}'
+                | '\u{17b5}'
+                | '\u{180e}'
+                | '\u{200b}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{2060}'
+                ..='\u{2064}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}' | '\u{e0001}'
         )
         || matches!(ch, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
