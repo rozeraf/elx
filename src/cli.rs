@@ -72,7 +72,7 @@ pub struct Cli {
     #[arg(long, overrides_with = "color")]
     pub no_color: bool,
 
-    /// Colors: auto (a terminal, no NO_COLOR, TERM not dumb), always, never
+    /// Colors: auto (a terminal, no NO_COLOR, TERM set and not dumb), always, never
     #[arg(long, value_name = "WHEN", num_args = 0..=1, require_equals = true, default_missing_value = "always", overrides_with = "no_color")]
     pub color: Option<When>,
 
@@ -80,7 +80,7 @@ pub struct Cli {
     #[arg(long, overrides_with = "hyperlinks")]
     pub no_hyperlinks: bool,
 
-    /// Hyperlinks (OSC 8): auto (a terminal, TERM not dumb), always, never
+    /// Hyperlinks (OSC 8): auto (a terminal, TERM set and not dumb), always, never
     #[arg(long, value_name = "WHEN", num_args = 0..=1, require_equals = true, default_missing_value = "always", overrides_with = "no_hyperlinks")]
     pub hyperlinks: Option<When>,
 

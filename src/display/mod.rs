@@ -35,7 +35,8 @@ impl Terminal {
         Self {
             is_tty: stdout().is_terminal(),
             no_color: std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()),
-            dumb: std::env::var_os("TERM").is_some_and(|t| t == "dumb"),
+            // Like ls: no TERM at all is no more a capable terminal than TERM=dumb.
+            dumb: std::env::var_os("TERM").is_none_or(|t| t.is_empty() || t == "dumb"),
             nerd_font: crate::theme::icons::nerd_font_installed,
         }
     }

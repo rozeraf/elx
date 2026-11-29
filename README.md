@@ -120,7 +120,7 @@ Colors and icons are themeable: `[theme.colors]`/`[theme.icons]` in the config, 
 or `--theme NAME` from `~/.config/elx/themes/`); `elx --print-theme` prints a complete one to
 start from. `[theme] ls_colors = true` takes the colors from `LS_COLORS` (dircolors) as a base.
 
-Colors follow `--color=auto|always|never`, `NO_COLOR` and `TERM=dumb`; hyperlinks (clickable
+Colors follow `--color=auto|always|never`, `NO_COLOR` and `TERM` (unset or `dumb` means no colors); hyperlinks (clickable
 names in terminals that support OSC 8) can be limited by entry type in `[hyperlinks]`.
 
 ## Documentation
