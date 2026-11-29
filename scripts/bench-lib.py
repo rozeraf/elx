@@ -207,8 +207,12 @@ milliseconds (§-N§, no shell), warm cache unless the system name says §cold§
   §XDG_CONFIG_HOME§; elx gets only §[when_not_tty] one_per_line = false§ for the grid).
 - §*-git§: git on where the tool has it (§eza --git§, §lsd --git§, elx's default).
   §elx (defaults)§ is plain §elx -T§: gitignored entries dimmed, §target§/§node_modules§ collapsed.
+- In containers the git index's cached stat data (owner, device) does not match the files, so
+  git status re-reads every tracked file: container §*-git§ rows are the worst case (as right
+  after a checkout), host rows the usual one.
 - §pty-*§: each tool with its own defaults on a pseudo-terminal (§script -qec§); the time of
-  §script -qec true§ (row §script (baseline)§) is subtracted from the others.
+  §script -qec true§ (row §script (baseline)§) is subtracted from the others. Where Nerd
+  Fonts are installed elx also pays its font scan there (§icons = "auto"§); containers have none.
 - §lsd§ prints one name per line when piped, so its §grid§ rows are not a grid.
   §ls -R§/§ls -lR§ are not tree views; they show the cost of reading the same directories.
 """.replace("§", chr(96))
