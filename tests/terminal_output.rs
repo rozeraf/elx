@@ -142,8 +142,15 @@ fn error_messages_escape_paths() {
     };
     let tree = run(&["-T".as_ref(), fixture.0.join("files").as_os_str()]);
     let missing = run(&[fixture.0.join("no\x1b[2Jsuch").as_os_str()]);
+    // Root reads a mode-000 directory anyway: then only the missing path has a message.
+    let root_reads_it = std::fs::read_dir(&locked).is_ok() && unsafe { libc::geteuid() } == 0;
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
-    for output in [tree, missing] {
+    let outputs = if root_reads_it {
+        vec![missing]
+    } else {
+        vec![tree, missing]
+    };
+    for output in outputs {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(!stderr.is_empty() && !stderr.contains('\x1b'), "{stderr:?}");
         assert!(stderr.contains("\\u{1b}"), "{stderr:?}");
