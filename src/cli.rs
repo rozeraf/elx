@@ -9,7 +9,13 @@ use clap::Parser;
 
 #[derive(Parser, Debug)]
 // -h is not help: `ls -lh` muscle memory must keep working through an alias.
-#[command(name = "elx", version, disable_help_flag = true)]
+// args_override_self: `alias ls='elx -l'` then `ls -l` repeats a flag, which ls accepts.
+#[command(
+    name = "elx",
+    version,
+    disable_help_flag = true,
+    args_override_self = true
+)]
 #[command(
     about = "A fast, configurable ls replacement with git status, tree view and gitignore-aware filtering",
     long_about = None
@@ -412,6 +418,27 @@ mod tests {
             assert!(parse_time_at(bad, now).is_err(), "{bad}");
         }
         assert!(Cli::try_parse_from(["elx", "--newer", "soon"]).is_err());
+    }
+
+    #[test]
+    fn repeated_flags_are_accepted_and_aa_still_counts() {
+        let cli =
+            Cli::try_parse_from(["elx", "-ll", "-1", "-1", "-tt", "--color", "--color=never"])
+                .unwrap();
+        assert!(cli.long && cli.one_per_line && cli.sort_time);
+        assert_eq!(
+            cli.color_overridden(),
+            Some(crate::config::When::Never),
+            "the last value wins"
+        );
+        assert!(Cli::try_parse_from(["elx", "-aa"]).unwrap().unrestricted());
+        assert!(
+            Cli::try_parse_from(["elx", "-a", "-a"])
+                .unwrap()
+                .unrestricted()
+        );
+        let cli = Cli::try_parse_from(["elx", "-L", "2", "-L", "3"]).unwrap();
+        assert_eq!(cli.depth, Some(3));
     }
 
     #[test]
