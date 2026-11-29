@@ -3,8 +3,8 @@ use crate::display::DisplayOptions;
 use crate::fs::entry::Entry;
 use crate::git::GitStatus;
 use crate::theme::Theme;
+use crate::theme::colors::{Palette, Role};
 use chrono::{DateTime, Local};
-use crossterm::style::{Color, Stylize};
 use serde::{Deserialize, Serialize};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -77,12 +77,10 @@ pub(crate) fn colored_name(
     } else if options.git_ignore == GitIgnoreMode::Dim
         && entry.git_status == Some(GitStatus::Ignored)
     {
-        safe_name.with(Color::DarkGrey).to_string()
+        theme.colors.paint(Role::NameIgnored, safe_name).to_string()
     } else {
-        theme
-            .colors
-            .colorize(safe_name, &entry.metadata)
-            .to_string()
+        let role = Palette::name_role(&entry.metadata);
+        theme.colors.paint(role, safe_name).to_string()
     }
 }
 
@@ -157,7 +155,7 @@ impl<'a> ColumnFormatter<'a> {
                 let (content, width) = match self.options.permissions_format {
                     PermissionsFormat::Symbolic => {
                         let c = if self.options.color {
-                            format_permissions_colored(metadata.mode())
+                            format_permissions_colored(&self.theme.colors, metadata.mode())
                         } else {
                             format_permissions(metadata.mode())
                         };
@@ -166,7 +164,7 @@ impl<'a> ColumnFormatter<'a> {
                     PermissionsFormat::Octal => {
                         let oct = format_permissions_octal(metadata.mode());
                         let c = if self.options.color {
-                            oct.with(Color::Yellow).to_string()
+                            self.theme.colors.paint(Role::PermOctal, oct).to_string()
                         } else {
                             oct
                         };
@@ -174,13 +172,13 @@ impl<'a> ColumnFormatter<'a> {
                     }
                     PermissionsFormat::Both => {
                         let sym = if self.options.color {
-                            format_permissions_colored(metadata.mode())
+                            format_permissions_colored(&self.theme.colors, metadata.mode())
                         } else {
                             format_permissions(metadata.mode())
                         };
                         let oct = format_permissions_octal(metadata.mode());
                         let c = if self.options.color {
-                            format!("{} {}", sym, oct.with(Color::Yellow))
+                            format!("{} {}", sym, self.theme.colors.paint(Role::PermOctal, oct))
                         } else {
                             format!("{} {}", sym, oct)
                         };
@@ -222,7 +220,7 @@ impl<'a> ColumnFormatter<'a> {
                 let content = if !self.options.color {
                     owner_name
                 } else {
-                    owner_name.with(Color::Yellow).to_string()
+                    self.theme.colors.paint(Role::Owner, owner_name).to_string()
                 };
                 Cell { content, width }
             }
@@ -245,7 +243,7 @@ impl<'a> ColumnFormatter<'a> {
                 let content = if !self.options.color {
                     group_name
                 } else {
-                    group_name.with(Color::Yellow).to_string()
+                    self.theme.colors.paint(Role::Group, group_name).to_string()
                 };
                 Cell { content, width }
             }
@@ -255,7 +253,7 @@ impl<'a> ColumnFormatter<'a> {
                 let content = if !self.options.color {
                     size_text
                 } else {
-                    size_text.with(Color::Green).to_string()
+                    self.theme.colors.paint(Role::Size, size_text).to_string()
                 };
                 Cell { content, width }
             }
@@ -269,25 +267,24 @@ impl<'a> ColumnFormatter<'a> {
                 let content = if !self.options.color {
                     date_str
                 } else {
-                    date_str.with(Color::Cyan).to_string()
+                    self.theme.colors.paint(Role::Date, date_str).to_string()
                 };
                 Cell { content, width }
             }
             Column::Git => {
-                let (symbol, color) = match entry.git_status {
-                    Some(GitStatus::Conflict) => ("U", Color::Red),
-                    Some(GitStatus::Modified) => ("M", Color::Yellow),
-                    Some(GitStatus::Added) => ("A", Color::Green),
-                    Some(GitStatus::Deleted) => ("D", Color::Red),
-                    Some(GitStatus::Untracked) => ("?", Color::Blue),
-                    Some(GitStatus::Ignored) => ("!", Color::Grey),
-                    _ => (" ", Color::Reset),
+                let (symbol, role) = match entry.git_status {
+                    Some(GitStatus::Conflict) => ("U", Some(Role::GitConflict)),
+                    Some(GitStatus::Modified) => ("M", Some(Role::GitModified)),
+                    Some(GitStatus::Added) => ("A", Some(Role::GitAdded)),
+                    Some(GitStatus::Deleted) => ("D", Some(Role::GitDeleted)),
+                    Some(GitStatus::Untracked) => ("?", Some(Role::GitUntracked)),
+                    Some(GitStatus::Ignored) => ("!", Some(Role::GitIgnored)),
+                    _ => (" ", None),
                 };
 
-                let content = if self.options.color && color != Color::Reset {
-                    symbol.with(color).to_string()
-                } else {
-                    symbol.to_string()
+                let content = match role.filter(|_| self.options.color) {
+                    Some(role) => self.theme.colors.paint(role, symbol).to_string(),
+                    None => symbol.to_string(),
                 };
                 Cell { content, width: 1 }
             }
@@ -326,7 +323,11 @@ pub(crate) fn name_cell(
         let target = escape_terminal_text(&target.to_string_lossy());
         width += target.width() + 4;
         if options.color {
-            let _ = write!(content, " -> {}", target.with(Color::Cyan));
+            let _ = write!(
+                content,
+                " -> {}",
+                theme.colors.paint(Role::SymlinkTarget, target)
+            );
         } else {
             let _ = write!(content, " -> {target}");
         }
@@ -366,26 +367,26 @@ fn format_permissions(mode: u32) -> String {
     s
 }
 
-fn format_permissions_colored(mode: u32) -> String {
+fn format_permissions_colored(colors: &Palette, mode: u32) -> String {
     use std::fmt::Write;
     let mut out = String::with_capacity(160);
     for (i, ch) in format_permissions(mode).chars().enumerate() {
         {
             // Position 0 is the file type, where 's' means socket, not setuid.
-            let color = match (i, ch) {
-                (0, 'd') => Color::Blue,
-                (0, '-') => Color::Grey,
-                (0, _) => Color::Cyan,
-                (_, 'r') => Color::Yellow,
-                (_, 'w') => Color::Red,
-                (_, 'x') => Color::Green,
-                (_, 's') => Color::Magenta,
-                (_, 'S') => Color::DarkMagenta,
-                (_, 't') => Color::Cyan,
-                (_, 'T') => Color::DarkCyan,
-                _ => Color::Grey,
+            let role = match (i, ch) {
+                (0, 'd') => Role::PermTypeDir,
+                (0, '-') => Role::PermTypeFile,
+                (0, _) => Role::PermTypeOther,
+                (_, 'r') => Role::PermRead,
+                (_, 'w') => Role::PermWrite,
+                (_, 'x') => Role::PermExec,
+                (_, 's') => Role::PermSetuid,
+                (_, 'S') => Role::PermSetuidNoexec,
+                (_, 't') => Role::PermSticky,
+                (_, 'T') => Role::PermStickyNoexec,
+                _ => Role::PermNone,
             };
-            let _ = write!(out, "{}", ch.with(color));
+            let _ = write!(out, "{}", colors.paint(role, ch));
         }
     }
     out
@@ -474,11 +475,12 @@ mod tests {
     #[test]
     fn colored_permissions_distinguish_special_bits_from_file_type() {
         use crossterm::style::{Color, Stylize};
-        let socket = super::format_permissions_colored(0o140600);
+        let colors = super::Palette::builtin();
+        let socket = super::format_permissions_colored(&colors, 0o140600);
         assert!(socket.starts_with(&'s'.with(Color::Cyan).to_string()));
-        let setuid = super::format_permissions_colored(0o104755);
+        let setuid = super::format_permissions_colored(&colors, 0o104755);
         assert!(setuid.contains(&'s'.with(Color::Magenta).to_string()));
-        let sticky = super::format_permissions_colored(0o041777);
+        let sticky = super::format_permissions_colored(&colors, 0o041777);
         assert!(sticky.ends_with(&'t'.with(Color::Cyan).to_string()));
     }
 

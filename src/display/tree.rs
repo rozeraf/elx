@@ -56,7 +56,7 @@ impl<'a> TreeView<'a> {
         if self.headers && !columns.is_empty() {
             let header: Vec<Cell> = columns
                 .iter()
-                .map(|col| header_cell(*col, self.options.color))
+                .map(|col| header_cell(*col, self.theme, self.options.color))
                 .collect();
             write_cells(out, &columns, &header, &widths)?;
             writeln!(out)?;
@@ -93,10 +93,12 @@ impl<'a> TreeView<'a> {
         let collapsed = match (entry.collapsed, self.options.color) {
             (None, _) => String::new(),
             (Some(count), false) => format!(" … {count}"),
-            (Some(count), true) => {
-                use crossterm::style::{Color, Stylize};
-                format!(" {}", format!("… {count}").with(Color::DarkGrey))
-            }
+            (Some(count), true) => format!(
+                " {}",
+                self.theme
+                    .colors
+                    .paint(crate::theme::colors::Role::Collapsed, format!("… {count}"))
+            ),
         };
         writeln!(
             out,

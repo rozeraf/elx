@@ -55,7 +55,7 @@ impl<'a> LongView<'a> {
         if self.headers {
             let row: Vec<Cell> = columns
                 .iter()
-                .map(|col| header_cell(*col, self.options.color))
+                .map(|col| header_cell(*col, self.theme, self.options.color))
                 .collect();
             write_row(out, &columns, &row, &widths)?;
         }
@@ -88,11 +88,13 @@ pub(crate) fn header_label(col: Column) -> &'static str {
     }
 }
 
-pub(crate) fn header_cell(col: Column, color: bool) -> Cell {
+pub(crate) fn header_cell(col: Column, theme: &Theme, color: bool) -> Cell {
     let label = header_label(col);
     let content = if color {
-        use crossterm::style::Stylize;
-        label.underlined().to_string()
+        theme
+            .colors
+            .paint(crate::theme::colors::Role::Header, label)
+            .to_string()
     } else {
         label.to_string()
     };

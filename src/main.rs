@@ -169,8 +169,8 @@ fn run() -> Result<()> {
             out.flush()?;
             eprintln!("{summary}");
         } else if options.color {
-            use crossterm::style::{Color, Stylize};
-            writeln!(out, "{}", summary.with(Color::DarkGrey))?;
+            let summary = theme.colors.paint(theme::colors::Role::Summary, summary);
+            writeln!(out, "{summary}")?;
         } else {
             writeln!(out, "{summary}")?;
         }
