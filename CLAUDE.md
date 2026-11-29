@@ -21,6 +21,7 @@ filtering via `ignore`, layered config via `figment`.
 
 ## Scripts
 - `scripts/test-as-root [FILTER]`: runs the test binaries as uid 0 in rootless podman (image `elx-test-root` = archlinux:base-devel + git, built on first use), for the code paths only root takes.
+- `scripts/bench COMMAND` (`fixtures`, `build-elx`, `run`, `containers`, `report`, `all`): hyperfine benchmarks against ls, eza and lsd on the host and in podman (arch, debian12, ubuntu2404, fedora, arch on tmpfs); fixtures, results and `RESULTS.md` under `.scratch/bench/`. `scripts/bench-lib.py` generates the fixtures and the report.
 
 ## Git workflow
 - `main` = latest release, tagged `vX.Y.Z`. `dev` = integration branch; all work happens there (or in a feature branch off it).

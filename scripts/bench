@@ -1,0 +1,244 @@
+#!/usr/bin/env bash
+# Benchmarks elx against ls, eza and lsd with hyperfine, on the host and in podman containers.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+BENCH=${BENCH_DIR:-$(dirname "$here")/.scratch/bench}
+REAL=${BENCH_REAL:-$HOME/.cargo/registry/src}
+ELX=${BENCH_ELX:-$BENCH/bin/elx}
+SYSTEMS=(arch debian12 ubuntu2404 fedora)
+
+usage() {
+    cat <<EOF
+Usage: scripts/bench COMMAND [OPTIONS]
+
+Commands:
+  fixtures              create the fixture trees in \$BENCH/fixtures (python3, git)
+  build-elx             build elx in rust:1.88-bookworm (glibc 2.36, runs on every system
+                        below) into \$BENCH/bin/elx; offline, from ~/.cargo/registry
+  run [OPTIONS]         run every scenario here, results to \$BENCH/results/SYSTEM/
+      --system NAME       result directory name (default: host-<os id>)
+      --copy-to DIR       copy the fixtures to DIR first (a tmpfs, say) and list them there
+      --cold              drop the page, dentry and inode caches before every run (sudo -n;
+                          run "sudo -v" first). Host only.
+      --quick             2-3 runs per command, to check the setup
+  containers [SYS...]   build the images and run "run" in each, one after another
+                        (${SYSTEMS[*]} arch-tmpfs; default: all)
+  report                write \$BENCH/RESULTS.md from every results directory
+  all                   fixtures, build-elx, run on the host (if hyperfine is installed),
+                        containers, report
+
+Environment: BENCH_DIR (default .scratch/bench), BENCH_REAL (a real tree for the tree
+scenarios, default ~/.cargo/registry/src), BENCH_ELX (the elx binary, default \$BENCH/bin/elx).
+Benchmarks must not overlap: run one command at a time on an otherwise idle machine.
+EOF
+}
+
+die() { echo "bench: $*" >&2; exit 1; }
+has() { command -v "$1" >/dev/null 2>&1; }
+
+cmd_fixtures() { python3 "$here/bench-lib.py" fixtures "$BENCH/fixtures"; }
+
+cmd_build_elx() {
+    has podman || die "podman not found (pacman -S podman)"
+    local src; src=$(dirname "$here")
+    mkdir -p "$BENCH/bin" "$BENCH/target-bookworm"
+    podman run --rm --network=none -v "$src:/src:ro" -v "$HOME/.cargo/registry:/cargo/registry:ro" \
+        -v "$BENCH:/out" -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/out/target-bookworm \
+        docker.io/library/rust:1.88-bookworm \
+        sh -c 'cd /src && cargo build --release --locked --offline -q && cp /out/target-bookworm/release/elx /out/bin/elx'
+    "$ELX" --version
+}
+
+# hyperfine over "label|command" pairs for the tools that exist. Each command first runs once
+# (its line count, and its duration): one slower than SLOW_S seconds gets 1 run of its own
+# instead of the scenario's run count (eza takes minutes on 100k entries in one directory).
+SLOW_S=10
+bench() {
+    local scenario=$1; shift
+    local fast=() slow=() pair label command tool start ms
+    : >"$OUT/$scenario.lines"
+    for pair in "$@"; do
+        label=${pair%%|*}; command=${pair#*|}
+        tool=${command%% *}
+        [[ $command == "script -qec '"* ]] && { tool=${command#"script -qec '"}; tool=${tool%% *}; tool=${tool%"'"}; }
+        has "$tool" || continue
+        start=$(date +%s%N)
+        # Plain words, split like hyperfine -N splits them; eval for the pty commands' quotes.
+        printf '%s\t%s\n' "$label" "$(eval "$command" 2>/dev/null | wc -l)" >>"$OUT/$scenario.lines"
+        ms=$((($(date +%s%N) - start) / 1000000))
+        if ((ms > SLOW_S * 1000)); then slow+=(-n "$label" "$command"); else fast+=(-n "$label" "$command"); fi
+    done
+    echo "== $SYSTEM $scenario" >&2
+    if [[ ${#fast[@]} -gt 0 ]]; then
+        hyperfine -N "${HF_OPTS[@]}" --export-json "$OUT/$scenario.json" "${fast[@]}" >>"$OUT/hyperfine.log" 2>&1 ||
+            echo "   hyperfine failed, see $OUT/hyperfine.log" >&2
+    fi
+    if [[ ${#slow[@]} -gt 0 ]]; then
+        hyperfine -N --warmup 0 --runs 1 --export-json "$OUT/$scenario+slow.json" "${slow[@]}" \
+            >>"$OUT/hyperfine.log" 2>&1 || echo "   hyperfine failed, see $OUT/hyperfine.log" >&2
+    fi
+}
+
+lsd_git() { has lsd && lsd -l --git "$1" >/dev/null 2>&1; }
+
+scenarios() {
+    local f=$FIX c="--color=always" x
+    for x in flat-1k flat-100k git-repo; do
+        local d=$f/$x
+        bench "grid-$x" "ls|ls -C $c $d" "eza|eza --grid $c --icons=always $d" \
+            "lsd (1 per line)|lsd $c --icon=always $d" "elx|$ELX --no-git $c --icons=always $d"
+        bench "long-$x" "ls|ls -l $c $d" "eza|eza -l $c --icons=always $d" \
+            "lsd|lsd -l $c --icon=always $d" "elx|$ELX -l --no-git $c --icons=always $d"
+        bench "long-all-$x" "ls|ls -la $c $d" "eza|eza -la $c --icons=always $d" \
+            "lsd|lsd -la $c --icon=always $d" "elx|$ELX -la --no-git $c --icons=always $d"
+    done
+    local trees=(tree-wide tree-deep git-repo)
+    [[ -d $REAL ]] && trees+=(real)
+    for x in "${trees[@]}"; do
+        local d=$f/$x
+        [[ $x == real ]] && d=$REAL
+        bench "tree-$x" "ls -R|ls -R $c $d" "eza|eza -T $c --icons=always $d" \
+            "lsd|lsd --tree $c --icon=always $d" "elx|$ELX -T --no-git --no-collapse $c --icons=always $d"
+        bench "long-tree-$x" "ls -lR|ls -lR $c $d" "eza|eza -lT $c --icons=always $d" \
+            "lsd|lsd -l --tree $c --icon=always $d" \
+            "elx|$ELX -lT --no-git --no-collapse $c --icons=always $d"
+    done
+    local d=$f/git-repo lsdg=()
+    lsd_git "$d" && lsdg=("lsd --git|lsd -l --git $c --icon=always $d")
+    bench "long-git" "eza --git|eza -l --git $c --icons=always $d" "${lsdg[@]}" \
+        "elx|$ELX -l $c --icons=always $d" "elx --no-git|$ELX -l --no-git $c --icons=always $d"
+    lsdg=()
+    lsd_git "$d" && lsdg=("lsd --git|lsd -l --tree --git $c --icon=always $d")
+    bench "long-tree-git" "eza --git|eza -lT --git $c --icons=always $d" "${lsdg[@]}" \
+        "elx|$ELX -lT --no-collapse $c --icons=always $d" \
+        "elx (defaults)|$ELX -lT $c --icons=always $d"
+    bench "tree-git" "eza --git-ignore|eza -T --git-ignore $c --icons=always $d" \
+        "elx (defaults)|$ELX -T $c --icons=always $d" \
+        "elx --git-ignore=hide|$ELX -T --git-ignore=hide --no-collapse $c --icons=always $d"
+    # Each tool's own defaults on a terminal.
+    for x in flat-1k git-repo; do
+        d=$f/$x
+        bench "pty-grid-$x" "script (baseline)|script -qec true /dev/null" \
+            "ls|script -qec 'ls --color=auto $d' /dev/null" "eza|script -qec 'eza $d' /dev/null" \
+            "lsd|script -qec 'lsd $d' /dev/null" "elx|script -qec '$ELX $d' /dev/null"
+        bench "pty-long-$x" "script (baseline)|script -qec true /dev/null" \
+            "ls|script -qec 'ls -l --color=auto $d' /dev/null" "eza|script -qec 'eza -l $d' /dev/null" \
+            "lsd|script -qec 'lsd -l $d' /dev/null" "elx|script -qec '$ELX -l $d' /dev/null"
+    done
+}
+
+version() { "$@" 2>/dev/null | grep -m1 -E '[0-9]+\.[0-9]+' || echo "$1: ?"; }
+
+cmd_run() {
+    local copy_to="" cold=0 quick=0
+    SYSTEM="host-$(. /etc/os-release && echo "$ID")"
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --system) SYSTEM=$2; shift ;;
+            --copy-to) copy_to=$2; shift ;;
+            --cold) cold=1 ;;
+            --quick) quick=1 ;;
+            *) die "unknown option $1" ;;
+        esac
+        shift
+    done
+    has hyperfine || die "hyperfine not found (pacman -S hyperfine)"
+    [[ -x $ELX ]] || die "no elx at $ELX (scripts/bench build-elx)"
+    [[ -d $BENCH/fixtures ]] || die "no fixtures (scripts/bench fixtures)"
+    FIX=$BENCH/fixtures
+    if [[ -n $copy_to ]]; then
+        cp -a "$BENCH/fixtures/." "$copy_to/"
+        FIX=$copy_to
+    fi
+    HF_OPTS=(--warmup 2 --min-runs 5 --max-runs 30)
+    [[ $quick == 1 ]] && HF_OPTS=(--warmup 0 --min-runs 2 --max-runs 3)
+    if [[ $cold == 1 ]]; then
+        sudo -n true 2>/dev/null || die "--cold needs sudo without a prompt: run sudo -v first"
+        SYSTEM+="-cold"
+        HF_OPTS=(--warmup 0 --min-runs 3 --max-runs 5
+            --prepare "sudo -n sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches'")
+    fi
+    OUT=$BENCH/results/$SYSTEM
+    rm -rf "$OUT"; mkdir -p "$OUT"
+    local cfg; cfg=$(mktemp -d)
+    mkdir -p "$cfg/elx"
+    printf '[when_not_tty]\none_per_line = false\n' >"$cfg/elx/config.toml"
+    # Same environment for every tool: no user config, LS_COLORS or aliases; COLUMNS for grids.
+    export XDG_CONFIG_HOME=$cfg HOME=$cfg COLUMNS=160 TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8
+    unset LS_COLORS EZA_COLORS LSD_CONFIG ELX_ICONS 2>/dev/null || true
+    {
+        echo "system:    $SYSTEM"
+        echo "os:        $(. /etc/os-release && echo "$PRETTY_NAME")"
+        echo "kernel:    $(uname -r)"
+        echo "cpu:       $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ //') ($(nproc) threads)"
+        echo "fs:        $(stat -f -c %T "$FIX")"
+        echo "ls:        $(version ls --version)"
+        echo "eza:       $(has eza && eza --version | grep -m1 -oE 'v[0-9][^ ]*' || echo missing)"
+        echo "lsd:       $(has lsd && version lsd --version || echo missing)"
+        echo "elx:       $(version "$ELX" --version)"
+        echo "hyperfine: $(version hyperfine --version)"
+        echo "real tree: $( [[ -d $REAL ]] && echo "$REAL ($(find "$REAL" | wc -l) entries)" || echo none)"
+    } >"$OUT/meta.txt"
+    cat "$OUT/meta.txt" >&2
+    scenarios
+    rm -rf "$cfg"
+}
+
+image_for() {
+    case $1 in
+        arch) echo "FROM docker.io/library/archlinux:latest
+RUN pacman -Syu --noconfirm --needed hyperfine eza lsd && pacman -Scc --noconfirm" ;;
+        debian12) echo "FROM docker.io/library/debian:12
+RUN apt-get update && apt-get install -y --no-install-recommends hyperfine lsd && rm -rf /var/lib/apt/lists/*" ;;
+        ubuntu2404) echo "FROM docker.io/library/ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends hyperfine eza lsd && rm -rf /var/lib/apt/lists/*" ;;
+        fedora) echo "FROM registry.fedoraproject.org/fedora:latest
+RUN dnf install -y --setopt=install_weak_deps=False --skip-unavailable hyperfine eza lsd util-linux-script findutils && dnf clean all" ;;
+        *) die "unknown system $1" ;;
+    esac
+}
+
+cmd_containers() {
+    has podman || die "podman not found (pacman -S podman)"
+    [[ -x $ELX ]] || die "no elx at $ELX (scripts/bench build-elx)"
+    local list=("$@") sys base img extra
+    [[ ${#list[@]} -gt 0 ]] || list=("${SYSTEMS[@]}" arch-tmpfs)
+    for sys in "${list[@]}"; do
+        base=${sys%-tmpfs}
+        img=elx-bench-$base
+        podman image exists "$img" || image_for "$base" | podman build -q -t "$img" -f - . >/dev/null
+        extra=(--system "$sys-container")
+        local mounts=(-v "$BENCH:/bench" -v "$here:/scripts:ro")
+        [[ -d $REAL ]] && mounts+=(-v "$REAL:/real:ro")
+        if [[ $sys == *-tmpfs ]]; then
+            mounts+=(--tmpfs /fast:rw,size=4g,mode=1777)
+            extra=(--system "$sys" --copy-to /fast)
+        fi
+        podman run --rm --network=none "${mounts[@]}" -e BENCH_DIR=/bench -e BENCH_REAL=/real \
+            -e BENCH_ELX=/bench/bin/elx "$img" /scripts/bench run "${extra[@]}" "${RUN_OPTS[@]}"
+    done
+}
+
+cmd_report() { python3 "$here/bench-lib.py" report "$BENCH"; }
+
+[[ $# -gt 0 ]] || { usage >&2; exit 2; }
+command=$1; shift
+RUN_OPTS=()
+case $command in
+    -h | --help) usage ;;
+    fixtures) cmd_fixtures ;;
+    build-elx) cmd_build_elx ;;
+    run) cmd_run "$@" ;;
+    containers)
+        while [[ ${1:-} == --* ]]; do RUN_OPTS+=("$1"); shift; done
+        cmd_containers "$@" ;;
+    report) cmd_report ;;
+    all)
+        cmd_fixtures
+        cmd_build_elx
+        if has hyperfine; then cmd_run; else echo "bench: no hyperfine on the host, skipping the host run" >&2; fi
+        cmd_containers
+        cmd_report ;;
+    *) usage >&2; exit 2 ;;
+esac
