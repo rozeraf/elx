@@ -10,7 +10,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Security
 
 ### Bugs
-- [ ] Size rounding: 1048575 B shows `1024.0 K` instead of `1.0 M`.
 - [ ] `-lR` builds a new `ColumnFormatter` (and passwd cache) per section: 3× slower than `-lT`.
 - [ ] Walk errors without a path (`elx -R /` → `elx: Input/output error`).
 - [ ] Entries whose metadata cannot be read are dropped (`drw-` directory): list them with unknown metadata, like `ls` (`?????????`).

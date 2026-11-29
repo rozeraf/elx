@@ -447,17 +447,21 @@ fn format_permissions_octal(mode: u32) -> String {
 
 fn format_size(size: u64) -> String {
     const UNITS: &[&str] = &["B", "K", "M", "G", "T"];
-    let mut size = size as f64;
-    let mut unit_idx = 0;
-    while size >= 1024.0 && unit_idx < UNITS.len() - 1 {
-        size /= 1024.0;
-        unit_idx += 1;
+    if size < 1024 {
+        return format!("{size} B");
     }
-    if unit_idx == 0 {
-        format!("{:.0} {}", size, UNITS[unit_idx])
-    } else {
-        format!("{:.1} {}", size, UNITS[unit_idx])
+    let mut value = size as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
     }
+    // 1023.96 K would print as "1024.0 K": that is 1.0 M.
+    if (value * 10.0).round() >= 10240.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    format!("{value:.1} {}", UNITS[unit])
 }
 
 #[cfg(test)]
@@ -531,6 +535,23 @@ mod tests {
         assert!(setuid.contains("\x1b[95ms"), "{setuid:?}");
         let sticky = super::format_permissions_colored(&colors, 0o041777);
         assert!(sticky.ends_with("\x1b[96mt\x1b[0m"), "{sticky:?}");
+    }
+
+    #[test]
+    fn sizes_never_show_1024_of_a_unit() {
+        use super::format_size;
+        for (bytes, shown) in [
+            (0, "0 B"),
+            (1023, "1023 B"),
+            (1024, "1.0 K"),
+            (1536, "1.5 K"),
+            (1_048_575, "1.0 M"),
+            (1_048_576, "1.0 M"),
+            (1_099_511_627_775, "1.0 T"),
+            (5 << 50, "5120.0 T"),
+        ] {
+            assert_eq!(format_size(bytes), shown, "{bytes}");
+        }
     }
 
     #[test]
