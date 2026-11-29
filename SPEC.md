@@ -25,7 +25,7 @@ elx [OPTIONS] [PATH]...
   on stderr; the other paths are still listed and the exit status is 1.
 - File operands (anything that is not a directory) are shown first, as one list in the selected
   view, sorted with the normal sort options and printed with the path as given (`src/main.rs`),
-  with their git status. `--only`, `--changed`, `-D` and `--files-only` do not apply to them.
+  with their git status. The post-filters (section 5.5) do not apply to them.
 - Then each directory operand, sorted the same way, by the path as given (`elx z/a b` lists `b`
   first). An empty operand (`elx ''`) is reported as missing. With more than one operand, each directory
   listing is preceded by a `<path>:` line and separated by a blank line. In tree view each
@@ -86,6 +86,9 @@ of `--x` and `--no-x` wins.
 | `-D`, `--dirs-only` | Show only directories. Symlinks to directories are not directories here (like `find -type d`). |
 | `--files-only` | Show only non-directories. |
 | `--changed` | Show only entries with git status U, M, A, D or ?, plus the directories leading to them. Deleted files no longer exist on disk, so only their parent directories appear. Outside a git repository a warning is printed on stderr and nothing matches. |
+| `--larger <SIZE>`, `--smaller <SIZE>` | Show only files whose size is strictly above / below SIZE: bytes, or a number (decimals allowed) with `K`, `M`, `G`, `T`, 1024-based like the size column; case-insensitive, an optional `B`/`iB` suffix is accepted (`500`, `1.5M`, `2GiB`). With `-D`, directories are matched instead (by their own size). Symlinks: the link itself. |
+| `--newer <AGE\|DATE>`, `--older <AGE\|DATE>` | Show only files modified at or after / before a point in time: an age counted back from now (`30s`, `30m`, `2h`, `3d`, `1w`) or a local date `2026-11-01` (midnight) or `"2026-11-01 14:00"`. With `-D`, directories are matched instead (by their own mtime). |
+| `--filter <NAMES>` | Apply named profiles from the config (`[filter.NAME]`, section 4.3), comma-separated or repeated. Their `only` patterns are added to `--only`, their `ignore` patterns to `--ignore` (before the command-line ones, so `--ignore '!x'` still re-includes). An unknown name is a command-line error (exit 2) that lists the defined names. |
 | `--collapse <GLOBS>` | Tree view: show matching directories without descending into them. Appended to config patterns. |
 | `--no-collapse` | Ignore configured collapse patterns. Conflicts with `--collapse`. |
 
@@ -174,6 +177,11 @@ directory → symlink → executable (any x bit) → other file.
 
 `[long]` is also a mode section: it accepts every mode key below and applies them with `-l`.
 
+`[filter.NAME]`: a named filter profile for `--filter NAME`, with `only` and `ignore` (lists of
+patterns, default empty). No profiles are defined by default. Profiles come from the config, so
+`-u` and `--no-config-ignore` do not drop their `ignore` patterns: asking for the profile on the
+command line is explicit.
+
 `[sort]`: `by` (`name`), `secondary_by` (unset), `ignore_case` (true), `reverse` (false),
 `group_dirs` (`first` / `last` / `mixed`, default `first`), `dotfiles_first` (false).
 
@@ -213,7 +221,8 @@ For each listed directory, entries are dropped in this order:
 4. `ignore` patterns (config, then `--ignore`).
 
 An ignored directory is not descended into. Ignore patterns never apply to the listed root itself.
-After the walk, the post-filters `--changed`, `--only`, `-D`, `--files-only` are applied
+After the walk, the post-filters `--changed`, `--only`, `-D`, `--files-only`, `--larger`,
+`--smaller`, `--newer`, `--older` are applied
 (section 5.5), then entries are sorted.
 
 ### 5.2 `git_ignore` modes
@@ -247,7 +256,9 @@ An entry passes when it satisfies every active filter:
 - type: `-D` → directory, `--files-only` → not a directory;
 - `--only`: files (or directories with `-D`) matching a pattern; without `-D`, directories
   never match `--only` themselves;
-- `--changed`: git status U, M, A, D or ?.
+- `--changed`: git status U, M, A, D or ?;
+- `--larger`, `--smaller`, `--newer`, `--older`: like `--only`, matched against files, or
+  directories with `-D`; without `-D`, directories never match them themselves.
 
 A directory whose children were read is kept if it passes itself or if any child is kept, so the
 tree always shows the path to every match; directories left empty are pruned.
@@ -271,6 +282,7 @@ Reasons, in the order they are checked, with the flag that reveals them: `dotfil
 `by config pattern (--no-config-ignore)`, `by ignore files (-u)`. An entry matching both a
 `--ignore` and a config pattern counts as `by --ignore`, since `--no-config-ignore` would not
 reveal it. Entries that could not be read are reported as errors, not counted here.
+Patterns from `--filter` profiles count as `by --ignore` (`--no-config-ignore` does not drop them).
 Only non-zero reasons appear; nothing is printed when nothing was hidden. Each entry is counted
 once, under the first reason in that order. Counted per listed directory, including every
 directory walked in tree view, but not inside collapsed directories or beyond `--depth`.

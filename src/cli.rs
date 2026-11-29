@@ -1,4 +1,5 @@
 use crate::config::{GitIgnoreMode, SortKey, When};
+use std::time::{Duration, SystemTime};
 
 /// `--x[=WHEN]` and `--no-x` override each other; the later one is the one that is set.
 fn when(flag: Option<When>, no: bool) -> Option<When> {
@@ -121,6 +122,26 @@ pub struct Cli {
     #[arg(long)]
     pub changed: bool,
 
+    /// Show only files larger than SIZE: bytes, or with K, M, G, T (1024-based), e.g. 1.5M; with -D, directories
+    #[arg(long, value_name = "SIZE", value_parser = parse_size)]
+    pub larger: Option<u64>,
+
+    /// Show only files smaller than SIZE; with -D, directories
+    #[arg(long, value_name = "SIZE", value_parser = parse_size)]
+    pub smaller: Option<u64>,
+
+    /// Show only files modified within AGE (30m, 2h, 3d, 1w) or since DATE (2026-11-01, "2026-11-01 14:00"); with -D, directories
+    #[arg(long, value_name = "AGE|DATE", value_parser = parse_time)]
+    pub newer: Option<SystemTime>,
+
+    /// Show only files modified before AGE ago or before DATE; with -D, directories
+    #[arg(long, value_name = "AGE|DATE", value_parser = parse_time)]
+    pub older: Option<SystemTime>,
+
+    /// Apply named filter profiles from the config ([filter.NAME] with only and ignore), e.g. "rust,docs"
+    #[arg(long, value_delimiter = ',', value_name = "NAMES")]
+    pub filter: Vec<String>,
+
     /// Do not apply ignore patterns from the config file (--ignore still applies)
     #[arg(long)]
     pub no_config_ignore: bool,
@@ -214,6 +235,72 @@ fn parse_depth(value: &str) -> Result<usize, String> {
     }
 }
 
+fn parse_size(value: &str) -> Result<u64, String> {
+    let invalid =
+        || "expected a number of bytes, optionally with K, M, G or T (1024-based)".to_string();
+    let lower = value.to_ascii_lowercase();
+    let number = lower
+        .strip_suffix("ib")
+        .or_else(|| lower.strip_suffix('b'))
+        .unwrap_or(&lower);
+    let (digits, shift) = match number.as_bytes().last() {
+        Some(b'k') => (&number[..number.len() - 1], 10),
+        Some(b'm') => (&number[..number.len() - 1], 20),
+        Some(b'g') => (&number[..number.len() - 1], 30),
+        Some(b't') => (&number[..number.len() - 1], 40),
+        _ => (number, 0),
+    };
+    // f64 also parses "inf", "nan" and exponents; only plain decimals are sizes.
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return Err(invalid());
+    }
+    let count: f64 = digits.parse().map_err(|_| invalid())?;
+    Ok((count * (1u64 << shift) as f64) as u64)
+}
+
+fn parse_time(value: &str) -> Result<SystemTime, String> {
+    parse_time_at(value, SystemTime::now())
+}
+
+/// An age counts back from `now`; a date is local time, midnight when no time is given.
+fn parse_time_at(value: &str, now: SystemTime) -> Result<SystemTime, String> {
+    use chrono::{Local, NaiveDate, NaiveDateTime, TimeZone};
+    let invalid = || {
+        "expected an age (30s, 30m, 2h, 3d, 1w) or a local date (2026-11-01, \"2026-11-01 14:00\")"
+            .to_string()
+    };
+    let date = NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M")
+        .ok()
+        .or_else(|| {
+            NaiveDate::parse_from_str(value, "%Y-%m-%d")
+                .ok()
+                .and_then(|d| d.and_hms_opt(0, 0, 0))
+        });
+    if let Some(date) = date {
+        // A time skipped by a DST change does not exist; such a date is rejected.
+        return Local
+            .from_local_datetime(&date)
+            .earliest()
+            .map(SystemTime::from)
+            .ok_or_else(invalid);
+    }
+    let split = value
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(value.len());
+    let (count, unit) = value.split_at(split);
+    let count: u64 = count.parse().map_err(|_| invalid())?;
+    let seconds = match unit {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86_400,
+        "w" => 604_800,
+        _ => return Err(invalid()),
+    };
+    now.checked_sub(Duration::from_secs(count.saturating_mul(seconds)))
+        .ok_or_else(invalid)
+}
+
 impl Cli {
     pub fn unrestricted(&self) -> bool {
         self.unrestricted || self.all >= 2
@@ -263,6 +350,49 @@ impl Cli {
 mod tests {
     use super::Cli;
     use clap::Parser;
+
+    #[test]
+    fn sizes_are_bytes_or_1024_based_units() {
+        use super::parse_size;
+        assert_eq!(parse_size("500"), Ok(500));
+        assert_eq!(parse_size("10k"), Ok(10 * 1024));
+        assert_eq!(parse_size("1.5M"), Ok(3 * 512 * 1024));
+        assert_eq!(parse_size("2GiB"), Ok(2 << 30));
+        assert_eq!(parse_size("1KB"), Ok(1024));
+        assert_eq!(parse_size("7B"), Ok(7));
+        for bad in ["", "M", "1X", "-1", "inf", "1e3", "1.2.3"] {
+            assert!(parse_size(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn times_are_ages_or_local_dates() {
+        use super::parse_time_at;
+        use std::time::{Duration, SystemTime};
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(10_000_000);
+        assert_eq!(
+            parse_time_at("2d", now),
+            Ok(now - Duration::from_secs(2 * 86_400))
+        );
+        assert_eq!(
+            parse_time_at("30m", now),
+            Ok(now - Duration::from_secs(1800))
+        );
+        assert_eq!(
+            parse_time_at("1w", now),
+            Ok(now - Duration::from_secs(604_800))
+        );
+        let day = parse_time_at("2026-11-01", now).unwrap();
+        let later = parse_time_at("2026-11-01 14:30", now).unwrap();
+        assert_eq!(
+            later.duration_since(day).ok(),
+            Some(Duration::from_secs(14 * 3600 + 1800))
+        );
+        for bad in ["", "2", "2x", "d", "2026-13-01", "2026-11-01T14:30", "1M"] {
+            assert!(parse_time_at(bad, now).is_err(), "{bad}");
+        }
+        assert!(Cli::try_parse_from(["elx", "--newer", "soon"]).is_err());
+    }
 
     #[test]
     fn short_h_is_not_help() {

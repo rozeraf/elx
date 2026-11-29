@@ -50,8 +50,8 @@ Order = order of work. One commit per item (two small related ones may share).
 - [ ] Custom icon/color themes via config (`[theme]`; now hardcoded in `src/theme/`, only 11 icon mappings, one icon for all dirs).
 - [ ] Directory size (du-style) in long view, opt-in (`--total-size`), since it walks the whole subtree.
 - [x] More keys in mode sections: `depth`, `hyperlinks`, the rest of `sort.*`.
-- [ ] Named filter profiles (`--filter rust`).
-- [ ] Size/date filters (`--newer 2d`, `--larger 1M`).
+- [x] Named filter profiles (`--filter rust`).
+- [x] Size/date filters (`--newer 2d`, `--larger 1M`).
 - [ ] Non-UTF-8 names are shown lossily (`bad�name`); escape them like ls (`'bad'$'\377''name'`).
 - [ ] Linux only: say so plainly or remove the fake `cfg(unix)` guards (unix traits are imported unconditionally anyway).
 - [ ] CI: tests on push/PR; prebuilt binaries for an `elx-bin` AUR package.

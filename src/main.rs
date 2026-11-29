@@ -72,6 +72,11 @@ fn run() -> Result<()> {
         return Ok(());
     }
 
+    if let Err(message) = apply_filter_profiles(&mut args, &config) {
+        <Cli as clap::CommandFactory>::command()
+            .error(clap::error::ErrorKind::InvalidValue, message)
+            .exit();
+    }
     let options = DisplayOptions::new(&config, &args);
     if args.print_config {
         print!(
@@ -249,6 +254,10 @@ fn list_directory(
         },
         dirs_only: args.dirs_only,
         files_only: args.files_only,
+        larger: args.larger,
+        smaller: args.smaller,
+        newer: args.newer,
+        older: args.older,
     };
     let (entries, stats) = walker.collect()?;
     let mut entries = filter.apply(entries);
@@ -382,6 +391,30 @@ fn hidden_summary(hidden: &HiddenCounts) -> Option<String> {
     .map(|(count, what, hint)| format!("{count} {what}{hint}"))
     .collect();
     (!parts.is_empty()).then(|| format!("{} hidden: {}", hidden.total(), parts.join(", ")))
+}
+
+/// `--filter`: profile patterns become `--only` and `--ignore` patterns. Profile ignores go
+/// before the command-line ones, so `--ignore '!x'` can still re-include.
+fn apply_filter_profiles(args: &mut Cli, config: &Config) -> Result<(), String> {
+    let mut ignore = Vec::new();
+    for name in &args.filter {
+        let Some(profile) = config.filter.get(name) else {
+            let known: Vec<&str> = config.filter.keys().map(String::as_str).collect();
+            return Err(if known.is_empty() {
+                format!("unknown filter profile '{name}': the config defines none ([filter.NAME])")
+            } else {
+                format!(
+                    "unknown filter profile '{name}' (defined: {})",
+                    known.join(", ")
+                )
+            });
+        };
+        ignore.extend(profile.ignore.iter().cloned());
+        args.only.extend(profile.only.iter().cloned());
+    }
+    ignore.append(&mut args.ignore);
+    args.ignore = ignore;
+    Ok(())
 }
 
 fn build_sort_options(cli: &Cli, options: &DisplayOptions) -> SortOptions {

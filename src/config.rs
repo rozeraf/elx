@@ -140,6 +140,16 @@ impl SortOverrides {
     }
 }
 
+/// `[filter.NAME]`: patterns that `--filter NAME` adds to `--only` and `--ignore`.
+#[derive(Deserialize, Serialize, Debug, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct FilterProfile {
+    #[serde(default)]
+    pub only: Vec<String>,
+    #[serde(default)]
+    pub ignore: Vec<String>,
+}
+
 #[derive(Deserialize, Serialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -174,6 +184,8 @@ pub struct Config {
     pub all: ModeOverrides,
     #[serde(default)]
     pub tree: ModeOverrides,
+    #[serde(default)]
+    pub filter: std::collections::BTreeMap<String, FilterProfile>,
 }
 
 impl Default for Config {
@@ -194,6 +206,7 @@ impl Default for Config {
             sort: SortConfig::default(),
             all: ModeOverrides::default(),
             tree: ModeOverrides::default(),
+            filter: Default::default(),
         }
     }
 }
@@ -453,6 +466,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "sort",
     "all",
     "tree",
+    "filter",
 ];
 
 /// Removes the key an error points at and returns its dotted name. Only tables are descended:
@@ -641,6 +655,12 @@ group_dirs = "first"
 # Show dotfiles (names starting with .) before regular entries in their group
 dotfiles_first = false
 
+# Named filter profiles for --filter NAME (several: --filter rust,docs).
+# only: added to --only; ignore: added to --ignore (kept with -u and --no-config-ignore).
+# [filter.rust]
+# only = ["*.rs", "Cargo.toml", "Cargo.lock"]
+# ignore = ["target/"]
+
 # Per-mode overrides: keys set here replace the values above while the mode is active.
 # Applied in order: [long] (-l), [all] (-a), [tree] (-T), [when_not_tty] (output is not a terminal),
 # then CLI flags.
@@ -787,6 +807,17 @@ mod tests {
         assert!(config.tree.sort.group_dirs.is_none());
         assert_eq!(config.long.mode().hyperlinks.enabled, Some(false));
         assert_eq!(problems, ["unknown key `all.sort.bogus` ignored"]);
+    }
+
+    #[test]
+    fn filter_profiles_load() {
+        let (config, problems) = load(
+            "[filter.rust]\nonly = [\"*.rs\"]\n[filter.docs]\nignore = [\"*.tmp\"]\nbogus = 1\n",
+        );
+        assert_eq!(config.filter["rust"].only, ["*.rs"]);
+        assert!(config.filter["rust"].ignore.is_empty());
+        assert_eq!(config.filter["docs"].ignore, ["*.tmp"]);
+        assert_eq!(problems, ["unknown key `filter.docs.bogus` ignored"]);
     }
 
     #[test]

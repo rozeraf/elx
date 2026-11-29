@@ -184,6 +184,82 @@ fn type_filters_in_tree_and_flat_views() {
 }
 
 #[test]
+fn size_bounds_keep_files_and_the_dirs_leading_to_them() {
+    let fixture = Fixture::new(&["empty.txt", "sub/small.txt"], "");
+    fixture.write("big.bin", &"x".repeat(2000));
+    std::fs::write(fixture.0.join("files/sub/big.bin"), "x".repeat(5000)).unwrap();
+    std::fs::create_dir_all(fixture.0.join("files/nothing")).unwrap();
+    assert_eq!(
+        fixture.list(&["--larger", "1K"]),
+        ["sub", "big.bin", "big.bin"]
+    );
+    assert_eq!(
+        fixture.list(&["--smaller", "1"]),
+        ["sub", "small.txt", "empty.txt"]
+    );
+    assert_eq!(
+        fixture.list(&["--larger", "1K", "--smaller", "4K"]),
+        ["big.bin"]
+    );
+    assert_eq!(fixture.run(&["--larger", "lots"]).status.code(), Some(2));
+}
+
+#[test]
+fn time_bounds_use_the_modification_time() {
+    use std::time::{Duration, SystemTime};
+    let fixture = Fixture::new(&["new.txt", "old.txt", "sub/old.txt"], "");
+    let ten_days_ago = SystemTime::now() - Duration::from_secs(10 * 86_400);
+    for old in ["old.txt", "sub/old.txt"] {
+        std::fs::File::options()
+            .write(true)
+            .open(fixture.0.join("files").join(old))
+            .unwrap()
+            .set_modified(ten_days_ago)
+            .unwrap();
+    }
+    assert_eq!(fixture.list(&["--newer", "2d"]), ["new.txt"]);
+    assert_eq!(
+        fixture.list(&["--older", "1w"]),
+        ["sub", "old.txt", "old.txt"]
+    );
+    assert_eq!(
+        fixture
+            .list(&["--newer", "2000-01-01", "--files-only"])
+            .len(),
+        4
+    );
+    let list = fixture.list(&["-D", "--newer", "1h"]);
+    assert_eq!(list, ["sub"], "with -D the directory's own time counts");
+}
+
+#[test]
+fn filter_profiles_add_only_and_ignore_patterns() {
+    let fixture = Fixture::new(
+        &["main.rs", "a.tmp", "b.txt", "lib/x.rs"],
+        "[filter.rust]\nonly = [\"*.rs\"]\n[filter.tmp]\nignore = [\"*.tmp\"]\n",
+    );
+    assert_eq!(
+        fixture.list(&["--filter", "rust"]),
+        ["lib", "x.rs", "main.rs"]
+    );
+    let list = fixture.list(&["--filter", "tmp"]);
+    assert!(!has(&list, "a.tmp") && has(&list, "b.txt"), "{list:?}");
+    let list = fixture.list(&["-u", "--filter", "tmp"]);
+    assert!(!has(&list, "a.tmp"), "kept with -u: {list:?}");
+    let list = fixture.list(&["--filter", "tmp", "--ignore", "!a.tmp"]);
+    assert!(has(&list, "a.tmp"), "--ignore wins: {list:?}");
+    let list = fixture.list(&["--filter", "rust,tmp", "--only", "*.txt"]);
+    assert_eq!(list, ["lib", "x.rs", "b.txt", "main.rs"]);
+    let output = fixture.run(&["--filter", "nope"]);
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("unknown filter profile 'nope' (defined: rust, tmp)"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn unreadable_directory_is_reported_and_the_rest_is_listed() {
     use std::os::unix::fs::PermissionsExt;
     let fixture = Fixture::new(&["locked/inner", "open/file"], "");

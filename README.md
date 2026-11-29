@@ -17,7 +17,8 @@ gitignore-aware filtering.
 - **Trees that stay readable.** `target`, `node_modules`, `.venv`, `.git` and other dependency
   or build directories are collapsed to one line with an entry count (`target … 1234`).
 - **Filters that answer real questions.** `--changed` (only what git sees as changed),
-  `--only '*.rs'`, `-D`, `--files-only`, `--ignore` with `!` negation, per-project
+  `--only '*.rs'`, `-D`, `--files-only`, `--newer 2d`, `--larger 1M`, named profiles
+  (`--filter rust`), `--ignore` with `!` negation, per-project
   `.elxignore` files, and a footer that says what was hidden and which flag shows it.
 - **One config, per-mode overrides.** `[long]`, `[all]`, `[tree]` and `[when_not_tty]` sections
   change settings only while that mode is on. `--print-config` shows what a command line
@@ -58,6 +59,7 @@ elx -lT                 # tree with metadata columns
 elx -a                  # dotfiles too; -u shows everything (no filtering at all)
 elx -T --changed        # what changed in this repository
 elx --only '*.rs' -T    # only Rust files, with the directories leading to them
+elx -T --newer 2d       # what was modified in the last two days
 elx -t                  # newest first; -S largest first; -r reverses
 elx -R                  # recursive, one section per directory like ls -R
 elx -ld */              # the directories themselves, not their contents
