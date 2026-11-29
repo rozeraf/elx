@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 /// `--total-size`: sets `total_size` on every directory entry, nested children included, like
 /// `du --apparent-size -x`: the sizes of everything below it (links not followed, hidden and
-/// ignored entries counted, other file systems not entered), the directories' own sizes not.
+/// ignored entries counted, mount points not entered), the directories' own sizes not.
 /// One walk over the subtrees of the top-level directories, then a bottom-up sum. Unreadable
 /// parts are not counted.
 pub fn fill(entries: &mut [Entry]) {
@@ -62,18 +62,20 @@ fn measure(roots: &[PathBuf]) -> HashMap<PathBuf, u64> {
     for root in &roots[1..] {
         builder.add(root);
     }
-    builder
-        .standard_filters(false)
-        .follow_links(false)
-        .same_file_system(true);
+    builder.standard_filters(false).follow_links(false);
+    let mounts = mount_points();
     let (tx, rx) = std::sync::mpsc::channel();
     builder.build_parallel().run(|| {
         let tx = tx.clone();
+        let mounts = &mounts;
         Box::new(move |dirent| {
             let Ok(dirent) = dirent else {
                 return WalkState::Continue;
             };
             let found = if dirent.file_type().is_some_and(|t| t.is_dir()) {
+                if dirent.depth() > 0 && is_mount_point(dirent.path(), mounts.as_ref()) {
+                    return WalkState::Skip;
+                }
                 Found::Dir(dirent.into_path())
             } else {
                 let Ok(metadata) = dirent.metadata() else {
@@ -136,9 +138,100 @@ fn measure(roots: &[PathBuf]) -> HashMap<PathBuf, u64> {
     totals
 }
 
+/// Mount points from `/proc/self/mountinfo`; `None` when it cannot be read (no `/proc`).
+fn mount_points() -> Option<HashSet<PathBuf>> {
+    let text = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+    Some(parse_mountinfo(&text))
+}
+
+/// The fifth field of each line, with the kernel's octal escapes (`\040` for a space) undone.
+fn parse_mountinfo(text: &str) -> HashSet<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    text.lines()
+        .filter_map(|line| line.split(' ').nth(4))
+        .map(|field| {
+            let bytes = field.as_bytes();
+            let mut out = Vec::with_capacity(bytes.len());
+            let mut i = 0;
+            while i < bytes.len() {
+                let octal = bytes
+                    .get(i + 1..i + 4)
+                    .filter(|d| bytes[i] == b'\\' && d.iter().all(|b| (b'0'..=b'7').contains(b)));
+                match octal {
+                    Some(d) => {
+                        out.push((d[0] - b'0') * 64 + (d[1] - b'0') * 8 + (d[2] - b'0'));
+                        i += 4;
+                    }
+                    None => {
+                        out.push(bytes[i]);
+                        i += 1;
+                    }
+                }
+            }
+            PathBuf::from(std::ffi::OsString::from_vec(out))
+        })
+        .collect()
+}
+
+/// A directory on another device than its parent is a boundary only if something is mounted
+/// there. On ext4 and most file systems that is every device change; btrfs gives each
+/// subvolume its own device, and a subvolume that is just a directory (`btrfs subvolume create`,
+/// container storage, snapshots kept in the tree) is walked like one. Without a mount table,
+/// every device change is a boundary, as with `du -x`.
+fn is_mount_point(dir: &Path, mounts: Option<&HashSet<PathBuf>>) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let device = |path: &Path| std::fs::symlink_metadata(path).map(|m| m.dev());
+    let parent = dir
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    match (device(dir), device(parent)) {
+        (Ok(own), Ok(up)) if own == up => false,
+        (Ok(_), Ok(_)) => match mounts {
+            Some(mounts) => std::fs::canonicalize(dir).is_ok_and(|real| mounts.contains(&real)),
+            None => true,
+        },
+        // Unreadable: the walk reports nothing for it either way.
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::fill;
+
+    #[test]
+    fn mountinfo_fields_are_unescaped() {
+        let text = "27 32 0:25 / /proc rw - proc proc rw\n\
+                    90 32 0:48 / /mnt/my\\040disk rw - ext4 /dev/sdb1 rw\n\
+                    91 32 0:49 /@home /home rw - btrfs /dev/nvme0n1p2 rw\n";
+        let mounts = super::parse_mountinfo(text);
+        for path in ["/proc", "/mnt/my disk", "/home"] {
+            assert!(
+                mounts.contains(std::path::Path::new(path)),
+                "{path}: {mounts:?}"
+            );
+        }
+        assert_eq!(mounts.len(), 3);
+    }
+
+    #[test]
+    fn a_directory_on_the_same_device_is_never_a_boundary() {
+        let dir = std::env::temp_dir().join(format!("elx-mount-test-{}/sub", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!super::is_mount_point(&dir, None));
+        std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+        let proc_mounts = super::mount_points();
+        if proc_mounts
+            .as_ref()
+            .is_some_and(|m| m.contains(std::path::Path::new("/proc")))
+        {
+            assert!(super::is_mount_point(
+                std::path::Path::new("/proc"),
+                proc_mounts.as_ref()
+            ));
+        }
+    }
     use crate::fs::entry::Entry;
 
     #[test]
