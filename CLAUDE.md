@@ -41,7 +41,10 @@ filtering via `ignore`, layered config via `figment`.
 8. Push: `git push origin dev main vX.Y.Z`. The tag runs `.github/workflows/release.yml`: a read-only `build` job (ubuntu-22.04 for an older glibc: tag vs `Cargo.toml`, tests, `make dist`) and a `release` job (the only one with write access: notes from `git-cliff --latest`, GitHub release with the tarball + checksums). Check it succeeded (`gh run list`). `make dist` is reproducible, so a re-run uploads the same checksums. `.github/workflows/ci.yml` runs fmt, clippy `-D warnings`, tests, `make dist` and an MSRV (1.88) build on pushes to `main` and on PRs. Third-party actions in release.yml are pinned by commit; Dependabot proposes updates monthly.
 9. Package: with `main` still checked out (it archives HEAD), `cd ~/projects && ./update.sh raf elx build < /dev/null`, then `publish`. PKGBUILD lives in `~/projects/elx-package/`.
 10. `git switch dev`. Installing the package needs sudo: give the user `sudo pacman -Syu elx`.
-11. AUR (from 0.4.0): the AUR PKGBUILD is `~/projects/elx-package/aur/PKGBUILD` (source = GitHub tag tarball). After the tag is on GitHub: `updpkgsums && makepkg --printsrcinfo > .SRCINFO` there, test with `makepkg --cleanbuild`, then push to `ssh://aur@aur.archlinux.org/elx.git` only when the user asks.
+11. AUR: two git repos, each pushed by the user (the AUR ssh key has a passphrase).
+    - `elx` in `~/projects/elx-package/aur` (builds from the GitHub tag tarball): bump `pkgver`, `updpkgsums`, `makepkg --printsrcinfo > .SRCINFO`, test with `makepkg --cleanbuild`, commit `elx X.Y.Z-1`.
+    - `elx-bin` in `~/projects/elx-package/aur-bin` (installs the release asset; needs the release workflow to have finished): bump `pkgver`, set `b2sums` to the release's `.b2` asset (or `updpkgsums`), `.SRCINFO`, `makepkg -f`, commit `elx-bin X.Y.Z-1`.
+    - Then tell the user to `git push` in both.
 
 ## Architecture
 - `src/cli.rs`: clap definitions. Short flags in use: `l a A d R h T F G 1 o t S X v U r u D L` (`-h` is a no-op, help is `--help` only).

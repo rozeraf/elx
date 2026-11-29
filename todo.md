@@ -16,7 +16,6 @@ One commit per item (two small related ones may share).
 - [ ] Document that sorting is by code point (no locale collation, e.g. tr_TR).
 
 ### Code and build
-- [ ] AUR `elx-bin`: PKGBUILD installing the release asset `elx-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` (checksum from its `.b2` asset), `provides=(elx)`, `conflicts=(elx)`; after the first release that has the asset (0.4.0).
 - [ ] Grid layout is O(entries × candidate columns), like GNU ls; the column bound uses the narrowest name, which only helps with long names. A one-pass layout (all column counts at once) if it ever matters.
 - [ ] Font-directory scan for `icons = "auto"` runs on every tty invocation: unbounded with many fonts.
 - [ ] Fewer allocations when formatting long/tree rows: ~10 µs of own time per line (`elx -Tla -u` on 223k entries: ~2.2 s user to /dev/null), from `format!`/`to_string` per cell and per painted span. Profile first (`perf`).
