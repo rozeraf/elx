@@ -558,7 +558,11 @@ impl Config {
         let figment = figment.merge(env);
         let (config, problems) = Self::from_figment(figment);
         for problem in problems {
-            eprintln!("elx: config: {problem}");
+            // Keys and values come from the file and the environment.
+            eprintln!(
+                "elx: config: {}",
+                crate::display::formatter::escape_terminal_text(&problem)
+            );
         }
         config
     }

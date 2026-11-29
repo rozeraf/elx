@@ -22,7 +22,10 @@ use theme::Theme;
 
 fn main() {
     if let Err(err) = run() {
-        eprintln!("elx: {err:#}");
+        eprintln!(
+            "elx: {}",
+            display::formatter::escape_terminal_text(&format!("{err:#}"))
+        );
         std::process::exit(1);
     }
 }
@@ -69,7 +72,7 @@ fn run() -> Result<()> {
         std::fs::write(&config_path, Config::get_default_config_template())?;
         println!(
             "Default configuration written to: {}",
-            config_path.display()
+            display::formatter::escape_terminal_os(config_path.as_os_str())
         );
         return Ok(());
     }
@@ -88,7 +91,7 @@ fn run() -> Result<()> {
     if args.print_theme {
         print!(
             "# The theme in effect: {}. Save it as ~/.config/elx/theme.toml to edit it.\n{}",
-            theme.source,
+            display::formatter::escape_terminal_text(&theme.source),
             theme.to_toml()
         );
         return Ok(());
@@ -101,7 +104,7 @@ fn run() -> Result<()> {
                 &options,
                 &build_sort_options(&args, &options),
                 &args,
-                &theme.source
+                &display::formatter::escape_terminal_text(&theme.source)
             )
         );
         return Ok(());
@@ -118,7 +121,7 @@ fn run() -> Result<()> {
         if let Err(err) = std::fs::symlink_metadata(&path) {
             eprintln!(
                 "elx: cannot access '{}': {}",
-                path.display(),
+                display::formatter::escape_terminal_os(path.as_os_str()),
                 fs::walker::io_message(&err)
             );
             errors += 1;
@@ -140,7 +143,7 @@ fn run() -> Result<()> {
             Err(err) => {
                 eprintln!(
                     "elx: cannot access '{}': {}",
-                    path.display(),
+                    display::formatter::escape_terminal_os(path.as_os_str()),
                     fs::walker::io_message(&err)
                 );
                 errors += 1;
@@ -267,7 +270,7 @@ fn list_directory(
     if args.changed && git::find_repo(path).is_none() {
         eprintln!(
             "elx: --changed: {} is not inside a git repository",
-            path.display()
+            display::formatter::escape_terminal_os(path.as_os_str())
         );
     }
     let filter = EntryFilter {
@@ -339,8 +342,11 @@ fn effective_config(
     theme: &str,
 ) -> String {
     let path = match Config::get_config_path() {
-        Some(path) if path.exists() => path.display().to_string(),
-        Some(path) => format!("{} (not found)", path.display()),
+        Some(path) if path.exists() => display::formatter::escape_terminal_os(path.as_os_str()),
+        Some(path) => format!(
+            "{} (not found)",
+            display::formatter::escape_terminal_os(path.as_os_str())
+        ),
         None => "none (neither XDG_CONFIG_HOME nor HOME is set)".to_string(),
     };
     let sections: Vec<&str> = [

@@ -126,7 +126,10 @@ fn describe_walk_error(err: &ignore::Error) -> String {
                 ignore::Error::Io(io) => io_message(io),
                 other => describe_walk_error(other),
             };
-            format!("{what} '{}': {reason}", path.display())
+            format!(
+                "{what} '{}': {reason}",
+                crate::display::formatter::escape_terminal_os(path.as_os_str())
+            )
         }
         ignore::Error::Io(io) => io_message(io),
         other => other.to_string(),
@@ -229,7 +232,7 @@ impl Shared {
             Err(err) => {
                 eprintln!(
                     "elx: cannot access '{}': {}",
-                    path.display(),
+                    crate::display::formatter::escape_terminal_os(path.as_os_str()),
                     io_message(&err)
                 );
                 let _ = tx.send(Found::Failed {

@@ -98,3 +98,27 @@ fn names_that_are_not_utf8_show_their_bytes() {
         assert!(!out.contains('\u{fffd}'), "{view}: {out}");
     }
 }
+
+#[test]
+fn error_messages_escape_paths() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new();
+    let locked = fixture.0.join("files/locked\x1b]0;title\x07dir");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let run = |args: &[&std::ffi::OsStr]| {
+        Command::new(env!("CARGO_BIN_EXE_elx"))
+            .env("XDG_CONFIG_HOME", fixture.0.join("config"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let tree = run(&["-T".as_ref(), fixture.0.join("files").as_os_str()]);
+    let missing = run(&[fixture.0.join("no\x1b[2Jsuch").as_os_str()]);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for output in [tree, missing] {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!stderr.is_empty() && !stderr.contains('\x1b'), "{stderr:?}");
+        assert!(stderr.contains("\\u{1b}"), "{stderr:?}");
+    }
+}

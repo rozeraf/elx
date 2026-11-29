@@ -8,7 +8,6 @@ One commit per item (two small related ones may share).
 In this order; every fix with a regression test where it makes sense.
 
 ### Security
-- [ ] Unescaped paths on stderr: `cannot access`, `cannot open directory`, walker errors, the `--changed` warning (main.rs, walker.rs). Route every path in a message through `escape_terminal_os`.
 - [ ] Theme icon glyphs are printed raw (`[theme.icons] dir = "\u001b]0;x\u0007"`): reject control and bidi characters.
 - [ ] Owner/group names are printed unescaped and measured in bytes (`len()`): escape them and use display width.
 

@@ -86,7 +86,10 @@ impl Theme {
             };
         }
         for problem in problems {
-            eprintln!("elx: config: {problem}");
+            eprintln!(
+                "elx: config: {}",
+                crate::display::formatter::escape_terminal_text(&problem)
+            );
         }
         Ok(theme)
     }
