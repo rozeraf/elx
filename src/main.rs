@@ -404,7 +404,6 @@ fn effective_config(
 # theme: {theme}
 icons = {icons}
 color = {color}
-hyperlinks = {hyperlinks}
 classify = {classify}
 one_per_line = {one_per_line}
 git_ignore = {git_ignore}
@@ -414,7 +413,19 @@ ignore = {ignore:?}
 collapse = {collapse:?}
 show_hidden_summary = {summary}
 {depth}
+
+[long]
+columns = {columns:?}
+headers = {headers}
+autohide_columns = {autohide}
 permissions_format = {permissions}
+
+[hyperlinks]
+enabled = {hyperlinks}
+files = {link_files}
+dirs = {link_dirs}
+symlinks = {link_symlinks}
+executables = {link_executables}
 
 [sort]
 by = {by}{descending}
@@ -427,6 +438,17 @@ dotfiles_first = {dotfiles_first}
         icons = options.icons,
         color = options.color,
         hyperlinks = options.hyperlinks.enabled,
+        link_files = options.hyperlinks.files,
+        link_dirs = options.hyperlinks.dirs,
+        link_symlinks = options.hyperlinks.symlinks,
+        link_executables = options.hyperlinks.executables,
+        columns = options
+            .columns
+            .iter()
+            .map(|c| format!("{c:?}").to_lowercase())
+            .collect::<Vec<_>>(),
+        headers = options.headers,
+        autohide = options.autohide_columns,
         classify = options.classify,
         one_per_line = options.one_per_line,
         git_ignore = value_name(options.git_ignore),
