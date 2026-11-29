@@ -51,6 +51,15 @@ pub struct Terminal {
     pub nerd_font: fn() -> bool,
 }
 
+/// `linux`, `linux-16color`, `vt100`, `vt220`, ...; not `vte-256color` (VTE terminals do OSC 8).
+fn console_term(term: &[u8]) -> bool {
+    term == b"linux"
+        || term.starts_with(b"linux-")
+        || term
+            .strip_prefix(b"vt")
+            .is_some_and(|rest| rest.first().is_some_and(u8::is_ascii_digit))
+}
+
 impl Terminal {
     fn detect() -> Self {
         Self {
@@ -60,7 +69,7 @@ impl Terminal {
             dumb: std::env::var_os("TERM").is_none_or(|t| t.is_empty() || t == "dumb"),
             // The Linux console and VT terminals show OSC 8 hyperlinks as garbage or not at all.
             no_hyperlinks: std::env::var_os("TERM")
-                .is_some_and(|t| t == "linux" || t.as_encoded_bytes().starts_with(b"vt")),
+                .is_some_and(|t| console_term(t.as_encoded_bytes())),
             nerd_font: crate::theme::icons::nerd_font_installed,
         }
     }
@@ -536,6 +545,17 @@ mod tests {
         let o = build(&["--color", "--no-color"], tty());
         assert!(!o.color, "the later flag wins");
         assert!(!build(&["--icons=never"], tty()).icons);
+    }
+
+    #[test]
+    fn console_terms_are_the_linux_console_and_vt_models() {
+        use super::console_term;
+        for t in ["linux", "linux-16color", "vt100", "vt220-am"] {
+            assert!(console_term(t.as_bytes()), "{t}");
+        }
+        for t in ["vte-256color", "vt", "xterm-256color", "linuxish", ""] {
+            assert!(!console_term(t.as_bytes()), "{t}");
+        }
     }
 
     #[test]
