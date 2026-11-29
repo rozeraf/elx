@@ -13,12 +13,31 @@ use crate::config::{
 use std::io::{IsTerminal, stderr, stdout};
 use terminal_size::{Width, terminal_size};
 
+/// The width the grid fills: stdout's terminal; when stdout is piped, `COLUMNS` like ls, then the
+/// terminal on stderr or stdin (`elx | less` with `one_per_line = false`), then 80.
 pub fn get_terminal_width() -> usize {
-    if let Some((Width(w), _)) = terminal_size() {
-        w as usize
-    } else {
-        80
-    }
+    use terminal_size::terminal_size_of;
+    let width = |size: Option<(Width, terminal_size::Height)>| size.map(|(Width(w), _)| w as usize);
+    choose_width(
+        width(terminal_size_of(stdout())),
+        std::env::var("COLUMNS").ok().as_deref(),
+        width(terminal_size()),
+    )
+}
+
+fn choose_width(
+    stdout_tty: Option<usize>,
+    columns: Option<&str>,
+    other_tty: Option<usize>,
+) -> usize {
+    stdout_tty
+        .or_else(|| {
+            columns
+                .and_then(|c| c.trim().parse().ok())
+                .filter(|w: &usize| *w > 0)
+        })
+        .or(other_tty)
+        .unwrap_or(80)
 }
 
 /// What the output is connected to; passed in so the layering can be tested.
@@ -517,6 +536,20 @@ mod tests {
         let o = build(&["--color", "--no-color"], tty());
         assert!(!o.color, "the later flag wins");
         assert!(!build(&["--icons=never"], tty()).icons);
+    }
+
+    #[test]
+    fn grid_width_prefers_the_terminal_then_columns() {
+        use super::choose_width;
+        assert_eq!(choose_width(Some(120), Some("40"), Some(90)), 120);
+        assert_eq!(
+            choose_width(None, Some("40"), Some(90)),
+            40,
+            "piped: COLUMNS"
+        );
+        assert_eq!(choose_width(None, Some("0"), Some(90)), 90, "0 is no width");
+        assert_eq!(choose_width(None, Some("wide"), None), 80);
+        assert_eq!(choose_width(None, None, None), 80);
     }
 
     #[test]

@@ -387,7 +387,9 @@ Disable the line with `show_hidden_summary = false` or `ELX_SHOW_HIDDEN_SUMMARY=
 - Names (with icon and classify suffix) are laid out in columns, filled top to bottom then left to
   right, with two spaces between columns, like `ls -C`.
 - All entries on one line if they fit; otherwise the largest column count that fits the terminal.
-- Width comes from the terminal, 80 when unknown. Display width is Unicode-aware.
+- Width comes from the terminal stdout is on; when stdout is piped (a grid there needs
+  `one_per_line = false` in `[when_not_tty]`), from `COLUMNS` like `ls`, then from a terminal on
+  stderr or stdin, otherwise 80. Display width is Unicode-aware.
 - `one_per_line` (or `-1`, or non-TTY default) prints one name per line.
 
 ### 6.2 Long
