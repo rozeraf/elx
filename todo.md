@@ -10,7 +10,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Security
 
 ### Bugs
-- [ ] `-lR` builds a new `ColumnFormatter` (and passwd cache) per section: 3× slower than `-lT`.
 - [ ] Walk errors without a path (`elx -R /` → `elx: Input/output error`).
 - [ ] Entries whose metadata cannot be read are dropped (`drw-` directory): list them with unknown metadata, like `ls` (`?????????`).
 - [ ] Devices show `0 B`: show `major, minor` from `st_rdev`.
@@ -40,7 +39,7 @@ In this order; every fix with a regression test where it makes sense.
 - [ ] The release tarball's README links to files it does not contain.
 - [ ] Config error messages leak Rust type names (`untagged enum WhenValue`, `struct LongConfig`).
 - [ ] Comments: config.rs "ties keep filesystem order" (wrong), template "Colors (and later icons)", template `[all] (-a)` (also `-A`/`-u`), misplaced main.rs "ls -R names every directory"; missing *why* at size.rs empty-parent filter and walker.rs `.git` exists check.
-- [ ] Small code cleanups: `SortOptions` duplicates `SortConfig`; `LongView`/`TreeView` take 6 arguments (columns/headers/autohide belong in `DisplayOptions`); `Local::now()` per date cell; `format!` per byte in `file_uri`; `use clap::Parser` after a function; grid tests named `test_*`.
+- [ ] Small code cleanups: `SortOptions` duplicates `SortConfig`; `Local::now()` per date cell; `format!` per byte in `file_uri`; `use clap::Parser` after a function; grid tests named `test_*`.
 
 ## Later
 

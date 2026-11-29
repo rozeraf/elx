@@ -59,6 +59,10 @@ pub struct DisplayOptions {
     pub hidden_summary: bool,
     pub permissions_format: PermissionsFormat,
     pub bytes: bool,
+    /// `[long]` columns, headers and autohide, for the long and tree views.
+    pub columns: Vec<Column>,
+    pub headers: bool,
+    pub autohide_columns: bool,
     /// Config sort settings after the mode sections, with the CLI grouping flags applied;
     /// the other sort flags are applied in `build_sort_options`.
     pub sort: SortConfig,
@@ -203,6 +207,9 @@ impl DisplayOptions {
             hidden_summary: config.show_hidden_summary && is_tty,
             permissions_format,
             bytes: cli.bytes,
+            columns: config.long.columns.clone(),
+            headers: config.long.headers,
+            autohide_columns: config.long.autohide_columns,
             sort,
         }
     }

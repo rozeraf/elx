@@ -1,7 +1,6 @@
 use crate::display::long::{active_columns, header_cell, header_label, right_aligned};
-use crate::display::{Cell, Column, ColumnFormatter, DisplayOptions};
+use crate::display::{Cell, Column, ColumnFormatter};
 use crate::fs::entry::Entry;
-use crate::theme::Theme;
 use std::io::{self, Write};
 
 pub const VERTICAL: &str = "\u{2502}"; // │
@@ -11,39 +10,26 @@ pub const HORIZONTAL: &str = "\u{2500}"; // ─
 
 pub struct TreeView<'a> {
     entries: &'a [Entry],
-    theme: &'a Theme,
-    options: &'a DisplayOptions,
-    columns: Vec<Column>,
-    headers: bool,
-    autohide_columns: bool,
+    formatter: &'a ColumnFormatter<'a>,
 }
 
 impl<'a> TreeView<'a> {
-    pub fn new(
-        entries: &'a [Entry],
-        theme: &'a Theme,
-        options: &'a DisplayOptions,
-        columns: Vec<Column>,
-        headers: bool,
-        autohide_columns: bool,
-    ) -> Self {
-        Self {
-            entries,
-            theme,
-            options,
-            columns,
-            headers,
-            autohide_columns,
-        }
+    pub fn new(entries: &'a [Entry], formatter: &'a ColumnFormatter<'a>) -> Self {
+        Self { entries, formatter }
     }
 
     pub fn render(&self, out: &mut dyn Write) -> io::Result<()> {
-        let formatter = ColumnFormatter::new(self.theme, self.options);
-        let columns: Vec<Column> = if self.options.long_view {
-            active_columns(&self.columns, self.autohide_columns, any_git(self.entries))
-                .into_iter()
-                .filter(|c| *c != Column::Name)
-                .collect()
+        let formatter = self.formatter;
+        let options = formatter.options;
+        let columns: Vec<Column> = if options.long_view {
+            active_columns(
+                &options.columns,
+                options.autohide_columns,
+                any_git(self.entries),
+            )
+            .into_iter()
+            .filter(|c| *c != Column::Name)
+            .collect()
         } else {
             Vec::new()
         };
@@ -51,12 +37,12 @@ impl<'a> TreeView<'a> {
         // Every cell is formatted once, in render order; the widths need all of them up front.
         let mut widths: Vec<usize> = columns.iter().map(|c| header_label(*c).len()).collect();
         let mut rows = Vec::new();
-        collect_rows(self.entries, &formatter, &columns, &mut widths, &mut rows);
+        collect_rows(self.entries, formatter, &columns, &mut widths, &mut rows);
 
-        if self.headers && !columns.is_empty() {
+        if options.headers && !columns.is_empty() {
             let header: Vec<Cell> = columns
                 .iter()
-                .map(|col| header_cell(*col, self.theme, self.options.color))
+                .map(|col| header_cell(*col, formatter.theme, options.color))
                 .collect();
             write_cells(out, &columns, &header, &widths)?;
             writeln!(out)?;
@@ -66,7 +52,7 @@ impl<'a> TreeView<'a> {
         for (i, entry) in self.entries.iter().enumerate() {
             let is_last = i == self.entries.len() - 1;
             self.render_entry(
-                out, entry, "", is_last, &formatter, &columns, &widths, &mut rows,
+                out, entry, "", is_last, formatter, &columns, &widths, &mut rows,
             )?;
         }
         Ok(())
@@ -90,12 +76,13 @@ impl<'a> TreeView<'a> {
 
         let branch = if is_last { LAST_BRANCH } else { BRANCH };
         let name = formatter.format_column(Column::Name, entry);
-        let collapsed = match (entry.collapsed, self.options.color) {
+        let collapsed = match (entry.collapsed, self.formatter.options.color) {
             (None, _) => String::new(),
             (Some(count), false) => format!(" … {count}"),
             (Some(count), true) => format!(
                 " {}",
-                self.theme
+                self.formatter
+                    .theme
                     .colors
                     .paint(crate::theme::colors::Role::Collapsed, format!("… {count}"))
             ),

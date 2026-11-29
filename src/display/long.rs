@@ -1,40 +1,24 @@
-use crate::display::{Cell, Column, ColumnFormatter, DisplayOptions};
+use crate::display::{Cell, Column, ColumnFormatter};
 use crate::fs::entry::Entry;
 use crate::theme::Theme;
 use std::io::{self, Write};
 
+/// `formatter` is shared by every section of a run (`-lR`), so its passwd/group cache is too.
 pub struct LongView<'a> {
     entries: &'a [Entry],
-    theme: &'a Theme,
-    options: &'a DisplayOptions,
-    columns: Vec<Column>,
-    headers: bool,
-    autohide_columns: bool,
+    formatter: &'a ColumnFormatter<'a>,
 }
 
 impl<'a> LongView<'a> {
-    pub fn new(
-        entries: &'a [Entry],
-        theme: &'a Theme,
-        options: &'a DisplayOptions,
-        columns: Vec<Column>,
-        headers: bool,
-        autohide_columns: bool,
-    ) -> Self {
-        Self {
-            entries,
-            theme,
-            options,
-            columns,
-            headers,
-            autohide_columns,
-        }
+    pub fn new(entries: &'a [Entry], formatter: &'a ColumnFormatter<'a>) -> Self {
+        Self { entries, formatter }
     }
 
     pub fn render(&self, out: &mut dyn Write) -> io::Result<()> {
-        let formatter = ColumnFormatter::new(self.theme, self.options);
+        let formatter = self.formatter;
+        let options = formatter.options;
         let has_git = self.entries.iter().any(|e| e.git_status.is_some());
-        let columns = active_columns(&self.columns, self.autohide_columns, has_git);
+        let columns = active_columns(&options.columns, options.autohide_columns, has_git);
 
         let mut widths: Vec<usize> = columns.iter().map(|c| header_label(*c).len()).collect();
         let table: Vec<Vec<Cell>> = self
@@ -52,10 +36,10 @@ impl<'a> LongView<'a> {
             })
             .collect();
 
-        if self.headers {
+        if options.headers {
             let row: Vec<Cell> = columns
                 .iter()
-                .map(|col| header_cell(*col, self.theme, self.options.color))
+                .map(|col| header_cell(*col, formatter.theme, options.color))
                 .collect();
             write_row(out, &columns, &row, &widths)?;
         }

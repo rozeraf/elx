@@ -110,6 +110,8 @@ fn run() -> Result<()> {
         return Ok(());
     }
     let sort_opts = build_sort_options(&args, &options);
+    // One for the whole run: it caches passwd/group lookups across all sections (-lR, operands).
+    let formatter = display::ColumnFormatter::new(&theme, &options);
 
     // Like ls: file operands first as one list, then each directory under a "path:" header.
     let mut errors = 0;
@@ -162,7 +164,7 @@ fn run() -> Result<()> {
             errors += fs::size::fill(&mut files);
         }
         sort_entries(&mut files, &sort_opts);
-        render_entries(&mut out, files, &args, &config, &options, &theme)?;
+        render_entries(&mut out, files, &args, &formatter)?;
         if !dirs.is_empty() {
             writeln!(out)?;
         }
@@ -183,9 +185,7 @@ fn run() -> Result<()> {
         }
         // Walk errors go to stderr while the walk runs: show everything before them first.
         out.flush()?;
-        let stats = list_directory(
-            &mut out, &dir.path, &args, &config, &options, &theme, &sort_opts,
-        )?;
+        let stats = list_directory(&mut out, &dir.path, &args, &formatter, &sort_opts)?;
         hidden.add(&stats.hidden);
         errors += stats.errors;
     }
@@ -240,11 +240,10 @@ fn list_directory(
     out: &mut dyn Write,
     path: &std::path::Path,
     args: &Cli,
-    config: &Config,
-    options: &DisplayOptions,
-    theme: &Theme,
+    formatter: &display::ColumnFormatter,
     sort_opts: &SortOptions,
 ) -> Result<fs::walker::WalkStats> {
+    let options = formatter.options;
     let max_depth = if args.tree {
         options.depth.unwrap_or(usize::MAX)
     } else if args.recursive {
@@ -295,9 +294,9 @@ fn list_directory(
     let mut entries = filter.apply(entries);
     sort_entries(&mut entries, sort_opts);
     if args.recursive {
-        render_sections(out, entries, args, config, options, theme)?;
+        render_sections(out, entries, args, formatter)?;
     } else {
-        render_entries(out, entries, args, config, options, theme)?;
+        render_entries(out, entries, args, formatter)?;
     }
     Ok(stats)
 }
@@ -307,15 +306,13 @@ fn render_sections(
     out: &mut dyn Write,
     mut entries: Vec<fs::entry::Entry>,
     args: &Cli,
-    config: &Config,
-    options: &DisplayOptions,
-    theme: &Theme,
+    formatter: &display::ColumnFormatter,
 ) -> std::io::Result<()> {
     let subdirs: Vec<_> = entries
         .iter_mut()
         .filter_map(|e| e.children.take().map(|children| (e.path.clone(), children)))
         .collect();
-    render_entries(out, entries, args, config, options, theme)?;
+    render_entries(out, entries, args, formatter)?;
     for (path, children) in subdirs {
         writeln!(out)?;
         writeln!(
@@ -323,7 +320,7 @@ fn render_sections(
             "{}:",
             display::formatter::escape_terminal_os(path.as_os_str())
         )?;
-        render_sections(out, children, args, config, options, theme)?;
+        render_sections(out, children, args, formatter)?;
     }
     Ok(())
 }
@@ -494,31 +491,13 @@ fn render_entries(
     out: &mut dyn Write,
     entries: Vec<fs::entry::Entry>,
     args: &Cli,
-    config: &Config,
-    options: &DisplayOptions,
-    theme: &Theme,
+    formatter: &display::ColumnFormatter,
 ) -> std::io::Result<()> {
+    let (theme, options) = (formatter.theme, formatter.options);
     if args.tree {
-        use display::tree::TreeView;
-        let view = TreeView::new(
-            &entries,
-            theme,
-            options,
-            config.long.columns.clone(),
-            config.long.headers,
-            config.long.autohide_columns,
-        );
-        view.render(out)
+        display::tree::TreeView::new(&entries, formatter).render(out)
     } else if args.long {
-        let view = LongView::new(
-            &entries,
-            theme,
-            options,
-            config.long.columns.clone(),
-            config.long.headers,
-            config.long.autohide_columns,
-        );
-        view.render(out)
+        LongView::new(&entries, formatter).render(out)
     } else {
         let terminal_width = get_terminal_width();
         let grid_entries: Vec<GridEntry> = entries
