@@ -105,3 +105,39 @@ fn missing_operands_are_reported_and_the_rest_is_listed() {
     assert!(err.contains("cannot access 'missing'"), "{err}");
     assert_eq!(out, "a.toml\n\nsrc:\nmain.rs\n");
 }
+
+#[test]
+fn a_symlink_operand_to_a_directory_is_followed_unless_long_or_classify() {
+    let fixture = Fixture::new();
+    std::os::unix::fs::symlink("src", fixture.0.join("link")).unwrap();
+    assert_eq!(fixture.run(&["link"]).0, "main.rs\n");
+    assert_eq!(fixture.run(&["-F", "link"]).0, "link@\n");
+    let (long, _, _) = fixture.run(&["-l", "link"]);
+    assert!(
+        long.contains("link -> src") && !long.contains("main.rs"),
+        "{long}"
+    );
+    let (tree, _, _) = fixture.run(&["-lT", "link"]);
+    assert!(tree.contains("main.rs"), "{tree}");
+}
+
+#[test]
+fn total_size_handles_nested_operands_and_hard_links_across_them() {
+    let fixture = Fixture::new();
+    std::fs::create_dir_all(fixture.0.join("src/sub")).unwrap();
+    std::fs::write(fixture.0.join("src/sub/data"), "x".repeat(100)).unwrap();
+    std::fs::hard_link(fixture.0.join("src/sub/data"), fixture.0.join("tests/data")).unwrap();
+    let (out, _, code) =
+        fixture.run(&["-ld", "--bytes", "--total-size", "src", "src/sub", "tests"]);
+    assert_eq!(code, 0);
+    let size = |name: &str| {
+        out.lines()
+            .find(|l| l.ends_with(&format!(" {name}")))
+            .and_then(|l| l.split_whitespace().nth(4))
+            .map(String::from)
+    };
+    // The linked file counts once, under its smallest path (src/sub/data < tests/data).
+    assert_eq!(size("src").as_deref(), Some("100"), "{out}");
+    assert_eq!(size("src/sub").as_deref(), Some("100"), "{out}");
+    assert_eq!(size("tests").as_deref(), Some("0"), "{out}");
+}

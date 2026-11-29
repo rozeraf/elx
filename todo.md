@@ -12,11 +12,10 @@ In this order; every fix with a regression test where it makes sense.
 ### Bugs
 
 ### Tests
-- [ ] Missing tests: `-R` format, `-t`/`-S` ties, stderr escaping, glyph sanitising, filter-driver safety, wide/ZWJ names in the grid, `--total-size` nested operands and hard links across roots, symlink-to-directory operands.
 
 ### Docs and comments
 - [ ] SPEC §3.2: a paragraph inside the table breaks the `-F`/`-o`/`--bytes`/`--total-size` rows.
-- [ ] Undocumented: `ELX_IGNORE` needs list syntax (`'["*.log"]'`); staged renames show `M`; `elx -l link-to-dir` lists the contents; release binary needs glibc ≥ 2.34; `--print-config` does not show `[long]` columns/headers or per-type hyperlinks.
+- [ ] Undocumented: `ELX_IGNORE` needs list syntax (`'["*.log"]'`); staged renames show `M`; release binary needs glibc ≥ 2.34; `--print-config` does not show `[long]` columns/headers or per-type hyperlinks.
 - [ ] Man page: FILES and ENVIRONMENT sections (config path, `ELX_*`, `NO_COLOR`, `LS_COLORS`, `TERM`).
 - [ ] The release tarball's README links to files it does not contain.
 - [ ] Config error messages leak Rust type names (`untagged enum WhenValue`, `struct LongConfig`).

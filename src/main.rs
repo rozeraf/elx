@@ -149,7 +149,15 @@ fn run() -> Result<()> {
         }
         match fs::entry::Entry::from_path(path.clone()) {
             // Operands sort by the path as given, like ls (elx z/a b lists b first).
-            Ok(mut entry) if path.is_dir() && !args.directory => {
+            // Like ls: -l and -F show a symlink operand itself; otherwise a link to a directory
+            // lists that directory. A tree always follows it, like tree(1).
+            Ok(mut entry)
+                if path.is_dir()
+                    && !args.directory
+                    && (args.tree
+                        || !(args.long || args.classify)
+                        || !entry.metadata.file_type().is_symlink()) =>
+            {
                 entry.name = path.to_string_lossy().into_owned();
                 entry.raw_name = path.clone().into_os_string();
                 dirs.push(entry);

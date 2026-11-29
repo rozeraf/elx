@@ -125,6 +125,40 @@ mod tests {
     }
 
     #[test]
+    fn wide_names_are_padded_by_display_width() {
+        use unicode_width::UnicodeWidthStr;
+        let names = ["日本語", "ab", "👨‍👩‍👧", "c", "ñandú", "x"];
+        let entries = names
+            .iter()
+            .map(|n| GridEntry {
+                display_name: n.to_string(),
+                display_width: n.width(),
+            })
+            .collect();
+        let out = render(GridOptions {
+            terminal_width: 16,
+            entries,
+            one_per_line: false,
+        });
+        let lines: Vec<&str> = out.lines().collect();
+        assert!(lines.len() > 1, "{out}");
+        for line in &lines {
+            assert!(line.width() <= 16, "{line:?} in {out}");
+        }
+        // The second column starts at the same display column on every line that has one.
+        let second_column = |line: &str| {
+            let gap = line.find("  ")?;
+            let start = gap + line[gap..].len() - line[gap..].trim_start().len();
+            Some(line[..start].width())
+        };
+        let starts: Vec<usize> = lines.iter().filter_map(|l| second_column(l)).collect();
+        assert!(
+            !starts.is_empty() && starts.windows(2).all(|w| w[0] == w[1]),
+            "{starts:?}\n{out}"
+        );
+    }
+
+    #[test]
     fn the_column_bound_never_excludes_a_layout_that_fits() {
         let mut seed = 7u64;
         for case in 0..300 {

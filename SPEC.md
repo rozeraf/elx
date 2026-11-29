@@ -25,6 +25,8 @@ elx [OPTIONS] [PATH]...
 - File operands (anything that is not a directory) are shown first, as one list in the selected
   view, sorted with the normal sort options and printed with the path as given (`src/main.rs`),
   with their git status. The post-filters (section 5.5) do not apply to them.
+- A symlink operand to a directory lists that directory, except with `-l`, `-F` or `-d`, where the
+  link itself is shown (like `ls`); a tree (`-T`) always follows it.
 - Then each directory operand, sorted the same way, by the path as given (`elx z/a b` lists `b`
   first). An empty operand (`elx ''`) is reported as missing. With more than one operand, each directory
   listing is preceded by a `<path>:` line and separated by a blank line. In tree view each
