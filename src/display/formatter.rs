@@ -4,9 +4,10 @@ use crate::fs::entry::Entry;
 use crate::git::GitStatus;
 use crate::theme::Theme;
 use crate::theme::colors::{Palette, Role};
+use crate::theme::style::Painted;
 use crate::theme::style::overlay;
 use chrono::{DateTime, Local};
-use crossterm::style::{ContentStyle, StyledContent};
+use crossterm::style::ContentStyle;
 use serde::{Deserialize, Serialize};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -87,7 +88,11 @@ pub(crate) fn colored_name(
     if !options.color {
         safe_name.to_string()
     } else {
-        StyledContent::new(name_style(theme, options, entry), safe_name).to_string()
+        Painted {
+            style: name_style(theme, options, entry),
+            content: safe_name,
+        }
+        .to_string()
     }
 }
 
@@ -317,7 +322,10 @@ pub(crate) fn name_cell(
             let _ = write!(
                 content,
                 "{} ",
-                StyledContent::new(name_style(theme, options, entry), icon)
+                Painted {
+                    style: name_style(theme, options, entry),
+                    content: icon,
+                }
             );
         } else {
             let _ = write!(content, "{icon} ");
@@ -382,27 +390,49 @@ fn format_permissions(mode: u32) -> String {
     s
 }
 
+/// Switches style only where it changes and resets once at the end: a long listing repeats
+/// this on every line, and per-character resets were most of its bytes.
 fn format_permissions_colored(colors: &Palette, mode: u32) -> String {
-    use std::fmt::Write;
-    let mut out = String::with_capacity(160);
+    use crate::theme::style::{is_empty, push_codes};
+    let mut out = String::with_capacity(64);
+    let mut current: Option<ContentStyle> = None;
     for (i, ch) in format_permissions(mode).chars().enumerate() {
-        {
-            // Position 0 is the file type, where 's' means socket, not setuid.
-            let role = match (i, ch) {
-                (0, 'd') => Role::PermTypeDir,
-                (0, '-') => Role::PermTypeFile,
-                (0, _) => Role::PermTypeOther,
-                (_, 'r') => Role::PermRead,
-                (_, 'w') => Role::PermWrite,
-                (_, 'x') => Role::PermExec,
-                (_, 's') => Role::PermSetuid,
-                (_, 'S') => Role::PermSetuidNoexec,
-                (_, 't') => Role::PermSticky,
-                (_, 'T') => Role::PermStickyNoexec,
-                _ => Role::PermNone,
+        // Position 0 is the file type, where 's' means socket, not setuid.
+        let role = match (i, ch) {
+            (0, 'd') => Role::PermTypeDir,
+            (0, '-') => Role::PermTypeFile,
+            (0, _) => Role::PermTypeOther,
+            (_, 'r') => Role::PermRead,
+            (_, 'w') => Role::PermWrite,
+            (_, 'x') => Role::PermExec,
+            (_, 's') => Role::PermSetuid,
+            (_, 'S') => Role::PermSetuidNoexec,
+            (_, 't') => Role::PermSticky,
+            (_, 'T') => Role::PermStickyNoexec,
+            _ => Role::PermNone,
+        };
+        let style = colors.style(role);
+        if current != Some(style) {
+            // A foreground-only style replaces another one without a reset; anything else
+            // (attributes, background, or no color) starts from a reset.
+            let fg_only = |s: ContentStyle| {
+                s.foreground_color.is_some()
+                    && s.background_color.is_none()
+                    && s.attributes.is_empty()
             };
-            let _ = write!(out, "{}", colors.paint(role, ch));
+            out.push_str("\x1b[");
+            let reset = !current.is_some_and(fg_only) || !fg_only(style);
+            if reset {
+                out.push('0');
+            }
+            push_codes(style, &mut out, reset);
+            out.push('m');
+            current = Some(style);
         }
+        out.push(ch);
+    }
+    if current.is_some_and(|s| !is_empty(s)) {
+        out.push_str("\x1b[0m");
     }
     out
 }
@@ -489,14 +519,22 @@ mod tests {
 
     #[test]
     fn colored_permissions_distinguish_special_bits_from_file_type() {
-        use crossterm::style::{Color, Stylize};
         let colors = super::Palette::builtin();
         let socket = super::format_permissions_colored(&colors, 0o140600);
-        assert!(socket.starts_with(&'s'.with(Color::Cyan).to_string()));
+        assert!(socket.starts_with("\x1b[0;96ms"), "{socket:?}");
         let setuid = super::format_permissions_colored(&colors, 0o104755);
-        assert!(setuid.contains(&'s'.with(Color::Magenta).to_string()));
+        assert!(setuid.contains("\x1b[95ms"), "{setuid:?}");
         let sticky = super::format_permissions_colored(&colors, 0o041777);
-        assert!(sticky.ends_with(&'t'.with(Color::Cyan).to_string()));
+        assert!(sticky.ends_with("\x1b[96mt\x1b[0m"), "{sticky:?}");
+    }
+
+    #[test]
+    fn colored_permissions_switch_only_where_the_color_changes() {
+        let colors = super::Palette::builtin();
+        assert_eq!(
+            super::format_permissions_colored(&colors, 0o100644),
+            "\x1b[0;37m-\x1b[93mr\x1b[91mw\x1b[37m-\x1b[93mr\x1b[37m--\x1b[93mr\x1b[37m--\x1b[0m"
+        );
     }
 
     #[test]

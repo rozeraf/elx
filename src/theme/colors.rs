@@ -1,8 +1,8 @@
-use super::style::parse_style;
+use super::style::{Painted, parse_style};
 use super::{Kind, kind};
 use crate::config::ThemeColors;
 use crate::fs::entry::Entry;
-use crossterm::style::{ContentStyle, StyledContent};
+use crossterm::style::ContentStyle;
 use figment::value::Value;
 use std::collections::BTreeMap;
 
@@ -141,8 +141,11 @@ impl Palette {
         self.styles[role as usize]
     }
 
-    pub fn paint<D: std::fmt::Display>(&self, role: Role, content: D) -> StyledContent<D> {
-        StyledContent::new(self.style(role), content)
+    pub fn paint<D: std::fmt::Display>(&self, role: Role, content: D) -> Painted<D> {
+        Painted {
+            style: self.style(role),
+            content,
+        }
     }
 
     /// Kind first (links, directories, special files, executables), then the extension, so an

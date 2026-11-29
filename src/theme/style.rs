@@ -28,6 +28,104 @@ pub fn parse_style(text: &str) -> Result<ContentStyle, String> {
     Ok(style)
 }
 
+/// `content` in `style` as one SGR sequence, the content and one reset. 16-color palette indexes
+/// get the short codes (`94`, not `38;5;12`): output is often large (`elx -Tla` on a big tree),
+/// and the terminal has to parse every byte. An empty style writes the content alone.
+pub struct Painted<D> {
+    pub style: ContentStyle,
+    pub content: D,
+}
+
+impl<D: std::fmt::Display> std::fmt::Display for Painted<D> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if is_empty(self.style) {
+            return self.content.fmt(f);
+        }
+        f.write_str("\x1b[")?;
+        push_codes(self.style, f, false);
+        write!(f, "m{}\x1b[0m", self.content)
+    }
+}
+
+pub fn is_empty(style: ContentStyle) -> bool {
+    style.foreground_color.is_none()
+        && style.background_color.is_none()
+        && style.attributes.is_empty()
+}
+
+/// Appends the SGR parameters of `style`, `;`-separated, without `ESC [` and `m`; `after` says
+/// whether parameters precede them in `out`.
+pub fn push_codes<W: std::fmt::Write>(style: ContentStyle, out: &mut W, after: bool) {
+    const ATTRIBUTES: [(Attribute, u8); 13] = [
+        (Attribute::Bold, 1),
+        (Attribute::Dim, 2),
+        (Attribute::Italic, 3),
+        (Attribute::Underlined, 4),
+        (Attribute::SlowBlink, 5),
+        (Attribute::Reverse, 7),
+        (Attribute::CrossedOut, 9),
+        (Attribute::NormalIntensity, 22),
+        (Attribute::NoItalic, 23),
+        (Attribute::NoUnderline, 24),
+        (Attribute::NoBlink, 25),
+        (Attribute::NoReverse, 27),
+        (Attribute::NotCrossedOut, 29),
+    ];
+    let mut first = !after;
+    let mut separate = |out: &mut W| {
+        if !std::mem::take(&mut first) {
+            let _ = out.write_char(';');
+        }
+    };
+    for (attribute, code) in ATTRIBUTES {
+        if style.attributes.has(attribute) {
+            separate(out);
+            let _ = write!(out, "{code}");
+        }
+    }
+    for (color, base, bright, extended, reset) in [
+        (style.foreground_color, 30, 90, 38, 39),
+        (style.background_color, 40, 100, 48, 49),
+    ] {
+        let Some(color) = color else { continue };
+        separate(out);
+        let _ = match color {
+            Color::Reset => write!(out, "{reset}"),
+            Color::Rgb { r, g, b } => write!(out, "{extended};2;{r};{g};{b}"),
+            color => match palette_index(color) {
+                Some(n) if n < 8 => write!(out, "{}", base + n),
+                Some(n) if n < 16 => write!(out, "{}", bright + n - 8),
+                Some(n) => write!(out, "{extended};5;{n}"),
+                None => Ok(()),
+            },
+        };
+    }
+}
+
+/// crossterm's named colors are the 16 palette entries; `parse_style` only makes `AnsiValue`s.
+fn palette_index(color: Color) -> Option<u8> {
+    Some(match color {
+        Color::AnsiValue(n) => return Some(n),
+        Color::Black => 0,
+        Color::DarkRed => 1,
+        Color::DarkGreen => 2,
+        Color::DarkYellow => 3,
+        Color::DarkBlue => 4,
+        Color::DarkMagenta => 5,
+        Color::DarkCyan => 6,
+        Color::Grey => 7,
+        Color::DarkGrey => 8,
+        Color::Red => 9,
+        Color::Green => 10,
+        Color::Yellow => 11,
+        Color::Blue => 12,
+        Color::Magenta => 13,
+        Color::Cyan => 14,
+        Color::White => 15,
+        _ => return None,
+    })
+}
+
 /// `top` laid over `base`: colors `top` sets replace those of `base`, its attributes are added,
 /// and its `no-` attributes remove the ones they turn off (`no-bold` drops bold from `base`).
 pub fn overlay(base: ContentStyle, top: ContentStyle) -> ContentStyle {
@@ -181,6 +279,23 @@ mod tests {
             parse_style("brightblue").unwrap()
         );
         assert_eq!(overlay(base, parse_style("normal").unwrap()), base);
+    }
+
+    #[test]
+    fn painted_uses_one_short_sequence() {
+        use super::Painted;
+        let paint = |s: &str| {
+            Painted {
+                style: parse_style(s).unwrap(),
+                content: "x",
+            }
+            .to_string()
+        };
+        assert_eq!(paint("bold brightblue"), "\x1b[1;94mx\x1b[0m");
+        assert_eq!(paint("red black"), "\x1b[31;40mx\x1b[0m");
+        assert_eq!(paint("208 #010203"), "\x1b[38;5;208;48;2;1;2;3mx\x1b[0m");
+        assert_eq!(paint("default ul"), "\x1b[4;39mx\x1b[0m");
+        assert_eq!(paint("normal"), "x");
     }
 
     #[test]

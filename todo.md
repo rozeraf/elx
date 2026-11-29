@@ -60,3 +60,4 @@ Order = order of work. One commit per item (two small related ones may share).
 - [ ] Locale-aware month names (now always English `%b`).
 - [ ] Exact byte sizes in `-l` (option).
 - [ ] Release profile: consider `lto = "thin"` (binary is ~10 MB, mostly gix).
+- [ ] Fewer allocations when formatting long/tree rows: ~10 µs of own time per line (`elx -Tla -u` on 223k entries: ~2.2 s user to /dev/null), from `format!`/`to_string` per cell and per painted span. Profile first (`perf`).

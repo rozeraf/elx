@@ -45,10 +45,10 @@ impl Drop for ConfigDir {
     }
 }
 
-const BUILTIN_DIR: &str = "\x1b[38;5;12m\x1b[1msub\x1b[0m";
-const RED_DIR: &str = "\x1b[38;5;1msub\x1b[39m";
+const BUILTIN_DIR: &str = "\x1b[1;94msub\x1b[0m";
+const RED_DIR: &str = "\x1b[31msub\x1b[0m";
 const UNDERLINED_DIR: &str = "\x1b[4msub\x1b[0m";
-const YELLOW_DIR: &str = "\x1b[38;5;3msub\x1b[39m";
+const YELLOW_DIR: &str = "\x1b[33msub\x1b[0m";
 
 #[test]
 fn theme_layers_and_flags() {
