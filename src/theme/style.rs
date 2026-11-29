@@ -126,6 +126,54 @@ fn palette_index(color: Color) -> Option<u8> {
     })
 }
 
+/// `style` in the syntax `parse_style` reads, for `--print-theme` of styles that came from
+/// `LS_COLORS`.
+pub fn style_text(style: ContentStyle) -> String {
+    const NAMES: [&str; 8] = [
+        "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    ];
+    const WORDS: [(Attribute, &str); 13] = [
+        (Attribute::Bold, "bold"),
+        (Attribute::Dim, "dim"),
+        (Attribute::Italic, "italic"),
+        (Attribute::Underlined, "ul"),
+        (Attribute::SlowBlink, "blink"),
+        (Attribute::Reverse, "reverse"),
+        (Attribute::CrossedOut, "strike"),
+        (Attribute::NormalIntensity, "no-bold"),
+        (Attribute::NoItalic, "no-italic"),
+        (Attribute::NoUnderline, "no-ul"),
+        (Attribute::NoBlink, "no-blink"),
+        (Attribute::NoReverse, "no-reverse"),
+        (Attribute::NotCrossedOut, "no-strike"),
+    ];
+    let color =
+        |color: Option<Color>| match color.map(|c| palette_index(c).map_or(c, Color::AnsiValue)) {
+            None => "normal".to_string(),
+            Some(Color::Reset) => "default".to_string(),
+            Some(Color::AnsiValue(n)) if n < 8 => NAMES[n as usize].to_string(),
+            Some(Color::AnsiValue(n)) if n < 16 => format!("bright{}", NAMES[n as usize - 8]),
+            Some(Color::AnsiValue(n)) => n.to_string(),
+            Some(Color::Rgb { r, g, b }) => format!("#{r:02x}{g:02x}{b:02x}"),
+            Some(_) => "normal".to_string(),
+        };
+    let mut words: Vec<String> = WORDS
+        .iter()
+        .filter(|(a, _)| style.attributes.has(*a))
+        .map(|(_, w)| w.to_string())
+        .collect();
+    if style.foreground_color.is_some() || style.background_color.is_some() {
+        words.push(color(style.foreground_color));
+    }
+    if style.background_color.is_some() {
+        words.push(color(style.background_color));
+    }
+    if words.is_empty() {
+        words.push("normal".to_string());
+    }
+    words.join(" ")
+}
+
 /// `top` laid over `base`: colors `top` sets replace those of `base`, its attributes are added,
 /// and its `no-` attributes remove the ones they turn off (`no-bold` drops bold from `base`).
 pub fn overlay(base: ContentStyle, top: ContentStyle) -> ContentStyle {
@@ -296,6 +344,26 @@ mod tests {
         assert_eq!(paint("208 #010203"), "\x1b[38;5;208;48;2;1;2;3mx\x1b[0m");
         assert_eq!(paint("default ul"), "\x1b[4;39mx\x1b[0m");
         assert_eq!(paint("normal"), "x");
+    }
+
+    #[test]
+    fn style_text_round_trips() {
+        for text in [
+            "bold brightblue",
+            "normal",
+            "208",
+            "#0a0b0c",
+            "ul normal red",
+            "dim default",
+            "bold italic red black",
+        ] {
+            let style = parse_style(text).unwrap();
+            assert_eq!(
+                parse_style(&super::style_text(style)).unwrap(),
+                style,
+                "{text}"
+            );
+        }
     }
 
     #[test]

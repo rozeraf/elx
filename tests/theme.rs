@@ -110,6 +110,39 @@ fn theme_icons_override_the_builtin_tables() {
 }
 
 #[test]
+fn ls_colors_is_an_opt_in_layer_under_the_theme_file() {
+    let dir = ConfigDir::new("ls-colors");
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_elx"))
+            .env("XDG_CONFIG_HOME", &dir.0)
+            .env("LS_COLORS", "di=01;31:ln=target:*.md=35")
+            .args(["--color=always", "--no-icons", "--no-hyperlinks"])
+            .args(args)
+            .arg(dir.0.join("listing"))
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    };
+    std::fs::write(dir.0.join("listing/notes.md"), "").unwrap();
+    assert!(run(&[]).contains(BUILTIN_DIR), "off by default");
+    dir.write("config.toml", "[theme]\nls_colors = true\n");
+    let listing = run(&[]);
+    assert!(listing.contains("\x1b[1;31msub\x1b[0m"), "{listing:?}");
+    assert!(listing.contains("\x1b[35mnotes.md\x1b[0m"), "{listing:?}");
+    assert!(run(&["--no-theme"]).contains(BUILTIN_DIR));
+    dir.write("theme.toml", "[colors]\ndir = \"ul\"\n");
+    let listing = run(&[]);
+    assert!(
+        listing.contains(UNDERLINED_DIR),
+        "the theme file wins: {listing:?}"
+    );
+    assert!(
+        listing.contains("\x1b[35mnotes.md"),
+        "keys it does not set stay: {listing:?}"
+    );
+}
+
+#[test]
 fn missing_themes() {
     let dir = ConfigDir::new("missing");
     dir.write("themes/mono.toml", "");

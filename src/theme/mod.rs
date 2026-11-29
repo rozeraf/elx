@@ -1,5 +1,6 @@
 pub mod colors;
 pub mod icons;
+pub mod ls_colors;
 pub mod style;
 
 use crate::config::{Config, ThemeConfig, ThemeFile, extract_lenient};
@@ -23,7 +24,7 @@ impl Theme {
         }
     }
 
-    /// Layers: built-in, then the config's theme file (`[theme] file`, or `theme.toml` next to
+    /// Layers: built-in, then `LS_COLORS` with `[theme] ls_colors`, then the config's theme file (`[theme] file`, or `theme.toml` next to
     /// the config), then `[theme]` keys from the config. `--theme` replaces the config's file and
     /// goes last, over the config keys too; `--no-theme` keeps the built-in theme alone.
     /// Config problems are reported and skipped; `Err` is a `--theme` file that is missing.
@@ -38,6 +39,14 @@ impl Theme {
             .map(Path::to_path_buf)
             .unwrap_or_default();
         let mut problems = Vec::new();
+        let from_ls_colors = config.ls_colors
+            && match std::env::var("LS_COLORS") {
+                Ok(value) if !value.is_empty() => {
+                    ls_colors::apply(&mut theme.colors, &value);
+                    true
+                }
+                _ => false,
+            };
         if let Some(flag) = flag {
             let path = resolve(flag, Path::new(""), &config_dir);
             if !path.is_file() {
@@ -69,6 +78,12 @@ impl Theme {
                 theme.source = format!("{} ({how})", path.display());
             }
             theme.apply_config(config, &mut problems);
+        }
+        if from_ls_colors {
+            theme.source = match theme.source.as_str() {
+                "built-in" => "LS_COLORS".to_string(),
+                source => format!("{source} over LS_COLORS"),
+            };
         }
         for problem in problems {
             eprintln!("elx: config: {problem}");

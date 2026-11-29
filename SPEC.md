@@ -181,7 +181,7 @@ directory → symlink → executable (any x bit) → other file.
 
 `[long]` is also a mode section: it accepts every mode key below and applies them with `-l`.
 
-`[theme]`: `file`, `[theme.colors]` and `[theme.icons]`, see section 4.5.
+`[theme]`: `file`, `ls_colors`, `[theme.colors]` and `[theme.icons]`, see section 4.5.
 
 `[filter.NAME]`: a named filter profile for `--filter NAME`, with `only` and `ignore` (lists of
 patterns, default empty). No profiles are defined by default. Profiles come from the config, so
@@ -214,11 +214,24 @@ its per-type keys still apply with `--hyperlinks=always`.
 Colors come from a theme, in layers; each key replaces only itself:
 
 1. The built-in theme (the colors listed in section 6).
-2. A theme file: `[theme] file` if set, otherwise `theme.toml` next to `config.toml` when it exists.
-3. `[theme.colors]` keys in `config.toml` (and `ELX_THEME__COLORS__<ROLE>`).
-4. `--theme NAME|PATH`: replaces layer 2 and goes on top of layer 3.
+2. `LS_COLORS`, only with `[theme] ls_colors = true` (off by default, so a dircolors setup does not
+   change elx's look by itself).
+3. A theme file: `[theme] file` if set, otherwise `theme.toml` next to `config.toml` when it exists.
+4. `[theme.colors]` keys in `config.toml` (and `ELX_THEME__COLORS__<ROLE>`).
+5. `--theme NAME|PATH`: replaces layer 3 and goes on top of layer 4.
 
-`--no-theme` uses the built-in theme alone; of `--theme` and `--no-theme` the later one wins.
+`--no-theme` uses the built-in theme alone (no `LS_COLORS` either); of `--theme` and `--no-theme`
+the later one wins.
+
+**`LS_COLORS`** maps `fi` → `file`, `di` → `dir`, `ln` → `symlink` and `symlink_dir`, `or` →
+`broken_symlink`, `ex` → `executable`, `pi` → `pipe`, `so` → `socket`, `bd` and `cd` → `device`, and
+`*.ext` patterns to `[colors.extensions]` (case-insensitive, like the extension table; `*.tar.gz`
+works as a compound extension). The other keys (`no`, `rs`, `mh`, `tw`, `ow`, `st`, `su`, `sg`, `ca`,
+`do`, `mi`, `lc`, `rc`, `ec`, `cl`), patterns that are not `*.ext` (`*~`), `ln=target` and values
+that are not SGR parameter lists are skipped silently: the variable belongs to dircolors, not to
+the elx config. SGR parameters: `0`, `1`, `2`, `3`, `4`, `5`, `7`, `9`, `30`–`37`, `90`–`97`, `39`,
+`40`–`47`, `100`–`107`, `49`, `38;5;N`, `38;2;R;G;B`, `48;5;N`, `48;2;R;G;B`; others are ignored.
+`--print-theme` writes these styles in elx's own syntax.
 A value containing `/` or ending in `.toml` is a path (`~/` is expanded; relative paths are
 relative to the config directory in `file`, to the working directory in `--theme`); any other
 value is a name, `themes/NAME.toml` in the config directory.

@@ -1,4 +1,4 @@
-use super::style::{Painted, parse_style};
+use super::style::{Painted, parse_style, style_text};
 use super::{Kind, kind};
 use crate::config::ThemeColors;
 use crate::fs::entry::Entry;
@@ -137,6 +137,16 @@ impl Palette {
         }
     }
 
+    pub fn set(&mut self, role: Role, style: ContentStyle) {
+        self.styles[role as usize] = style;
+        self.texts[role as usize] = style_text(style);
+    }
+
+    pub fn set_extension(&mut self, extension: &str, style: ContentStyle) {
+        self.extensions
+            .insert(extension.to_lowercase(), (style_text(style), style));
+    }
+
     pub fn style(&self, role: Role) -> ContentStyle {
         self.styles[role as usize]
     }
@@ -209,6 +219,9 @@ pub fn template_section() -> String {
 # its colors replace, its attributes add, no-bold removes bold.
 [theme]
 # file = "theme.toml"
+# Take colors from LS_COLORS (dircolors) under the theme file: di ln or ex pi so bd cd fi and
+# *.ext patterns; the other keys have no counterpart in elx.
+# ls_colors = false
 
 [theme.colors]
 "#,

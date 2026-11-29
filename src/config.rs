@@ -148,6 +148,9 @@ pub struct ThemeConfig {
     /// A theme file: a path (relative to the config directory) or a name from `themes/`.
     #[serde(default)]
     pub file: Option<String>,
+    /// Use `LS_COLORS` (from dircolors) as a layer between the built-in theme and the theme file.
+    #[serde(default)]
+    pub ls_colors: bool,
     #[serde(default)]
     pub colors: ThemeColors,
     #[serde(default)]

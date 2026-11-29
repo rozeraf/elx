@@ -10,7 +10,6 @@ One commit per item (two small related ones may share).
 ## Later
 
 ### Features
-- [ ] `LS_COLORS` as an opt-in theme layer (`[theme] ls_colors = true`, off by default so dircolors users see no change): map `di ln ex pi so bd cd or` and `*.ext` to roles, ignore the rest (`ow tw su sg ca ...`); needs an SGR parser (`01;38;5;208`, `38;2;r;g;b`).
 - [ ] Locale-aware month names (now always English `%b`).
 - [ ] Non-UTF-8 names are shown lossily (`bad�name`); escape them like ls (`'bad'$'\377''name'`).
 
