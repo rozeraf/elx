@@ -12,6 +12,7 @@ filtering via `ignore`, layered config via `figment`.
 - `cargo build` / `cargo test` / `cargo clippy`
 - `make install`: release build into `~/.local/bin/elx` plus man page and shell completions under `~/.local/share`; `PREFIX=/usr DESTDIR=...` for packaging.
 - `make changelog`: regenerate `CHANGELOG.md` (needs `git-cliff`).
+- `make licenses`: regenerate `THIRD-PARTY-LICENSES.html` from `Cargo.lock` (needs `cargo-about`; config in `about.toml`, template `about.hbs`). The PKGBUILD installs it next to `LICENSE`.
 - Manual check: `./target/debug/elx -l`, `-T --depth 2`, `--no-color --no-icons` (no TTY changes the defaults, see `[when_not_tty]`). `--print-config` and `--print-theme` show what a command line ends up with.
 - Isolated config for manual checks: `XDG_CONFIG_HOME=<absolute path>` (the `dirs` crate ignores a relative one and falls back to the real `~/.config`).
 - Integration tests are in `tests/` (one file per topic: `git_status.rs`, `filtering.rs`, `theme.rs`, `print_config.rs`, ...); unit tests sit next to the code.
@@ -32,8 +33,8 @@ filtering via `ignore`, layered config via `figment`.
 1. Changes committed in `dev`.
 2. Tests: `cargo test`, `cargo clippy --all-targets`, `cargo fmt --check` all clean; stop on any failure.
 3. Version: bump `version` in `Cargo.toml`, `cargo build` to update `Cargo.lock`.
-4. Changelog: `make changelog TAG=vX.Y.Z`, check the new section.
-5. Commit `chore: release X.Y.Z` (Cargo.toml, Cargo.lock, CHANGELOG.md).
+4. Changelog: `make changelog TAG=vX.Y.Z`, check the new section. Licenses: `make licenses` (dependencies may have changed).
+5. Commit `chore: release X.Y.Z` (Cargo.toml, Cargo.lock, CHANGELOG.md, THIRD-PARTY-LICENSES.html).
 6. Merge: `git switch main && git merge --ff-only dev`.
 7. Tag: `git tag -s -u 8180ACCD03D345F7681D2D37DDCE5997AEB9743D -m "elx X.Y.Z" vX.Y.Z` (signed; `update.sh` verifies tags).
 8. Push: `git push origin dev main vX.Y.Z`. The tag runs `.github/workflows/release.yml`: a GitHub release with notes from `git-cliff --latest`; check it succeeded (`gh run list`).

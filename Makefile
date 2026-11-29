@@ -1,4 +1,4 @@
-.PHONY: all build install uninstall clean changelog
+.PHONY: all build install uninstall clean changelog licenses
 
 PREFIX ?= $(HOME)/.local
 DESTDIR ?=
@@ -38,3 +38,7 @@ clean:
 # TAG=vX.Y.Z labels unreleased commits with the upcoming version.
 changelog:
 	git-cliff $(if $(TAG),--tag $(TAG)) -o CHANGELOG.md
+
+# The licenses of the crates compiled into the binary (needs cargo-about); regenerate on release.
+licenses:
+	cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.html
