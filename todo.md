@@ -48,6 +48,7 @@ Order = order of work. One commit per item (two small related ones may share).
 ## Later
 
 - [ ] Custom icon/color themes via config (`[theme]`; now hardcoded in `src/theme/`, only 11 icon mappings, one icon for all dirs).
+- [ ] User guide to the config as a `.md` document (after the theme work): how to read, write and debug a config without reading SPEC — layers and precedence, mode sections, filters and profiles, env vars, `--print-config`; themes: theme files, `--theme`/`--no-theme`, style syntax, roles, icons, `--print-theme` as a starting point. Worked examples.
 - [ ] Directory size (du-style) in long view, opt-in (`--total-size`), since it walks the whole subtree.
 - [x] More keys in mode sections: `depth`, `hyperlinks`, the rest of `sort.*`.
 - [x] Named filter profiles (`--filter rust`).
