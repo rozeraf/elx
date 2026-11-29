@@ -66,7 +66,7 @@ are not affected by an `ls` alias.
 |---|---|
 | `--color[=WHEN]`, `--no-color` | Colors: `always` (also bare `--color`), `never` (= `--no-color`), `auto`: only on a terminal, not with a non-empty `NO_COLOR`, an unset or empty `TERM`, or `TERM=dumb`. Without the flag the config value applies, still subject to `NO_COLOR` and `TERM`. |
 | `--icons[=WHEN]`, `--no-icons` | Icons: `always`, `never`, `auto`: on a terminal (`TERM` set and not `dumb`) when a Nerd Font is installed, i.e. a file named `*NerdFont*` exists under `/usr/share/fonts`, `/usr/local/share/fonts`, `$XDG_DATA_HOME/fonts` or `~/.fonts`. The terminal's actual font cannot be detected; set `never` if it is not a Nerd Font. |
-| `--hyperlinks[=WHEN]`, `--no-hyperlinks` | OSC 8 hyperlinks: `always`, `never`, `auto`: on a terminal with `TERM` set and not `dumb`, `linux` or `vt*` (consoles without OSC 8). |
+| `--hyperlinks[=WHEN]`, `--no-hyperlinks` | OSC 8 hyperlinks: `always`, `never`, `auto`: on a terminal with `TERM` set and not `dumb`, `linux`, `linux-*` or `vt` plus a digit (`vt100`, ...; consoles without OSC 8; `vte-*` is a terminal that has it). |
 | `--theme <NAME\|PATH>` | Theme file to use, over the config's `[theme]` (section 4.5). A missing file or name is a command-line error. |
 | `--no-theme` | Built-in theme only: no theme file, no `[theme]` keys from the config. |
 | `-F`, `--classify` | Append an indicator like `ls -F`: `/` directory, `@` symlink, `*` executable file, `\|` FIFO, `=` socket. A symlink shown with `-> target` (long and tree views) gets none, like `ls -lF`; a symlink to a directory gets `@`, not `/`. |
