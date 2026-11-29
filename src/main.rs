@@ -204,9 +204,7 @@ fn run() -> Result<()> {
             Ok(mut entry)
                 if path.is_dir()
                     && !args.directory
-                    && (args.tree
-                        || !(args.long || args.classify)
-                        || !entry.metadata.file_type().is_symlink()) =>
+                    && (args.tree || !(args.long || args.classify) || !entry.is_symlink()) =>
             {
                 entry.name = path.to_string_lossy().into_owned();
                 entry.raw_name = path.clone().into_os_string();

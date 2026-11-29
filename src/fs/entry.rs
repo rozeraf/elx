@@ -1,4 +1,4 @@
-use std::fs::Metadata;
+use std::fs::{FileType, Metadata};
 use std::path::PathBuf;
 
 use crate::git::GitStatus;
@@ -7,7 +7,11 @@ use crate::git::GitStatus;
 pub struct Entry {
     pub path: PathBuf,
     pub abs_path: PathBuf,
-    pub metadata: Metadata,
+    /// `None` when `lstat` failed (a directory readable but not searchable): listed like `ls` does,
+    /// with `?` for everything unknown.
+    pub metadata: Option<Metadata>,
+    /// From the metadata, or from `readdir` when the metadata could not be read.
+    pub file_type: Option<FileType>,
     /// Lossy (`\u{fffd}` for bytes that are not UTF-8), for sorting and icon lookups.
     pub name: String,
     /// The name as on disk; what is displayed, with invalid bytes escaped.
@@ -49,7 +53,52 @@ pub fn link_path(path: &std::path::Path) -> PathBuf {
 impl Entry {
     /// The size shown, sorted and filtered by: a directory's total with `--total-size`.
     pub fn size(&self) -> u64 {
-        self.total_size.unwrap_or(self.metadata.len())
+        self.total_size
+            .unwrap_or_else(|| self.metadata.as_ref().map_or(0, Metadata::len))
+    }
+
+    pub fn modified(&self) -> Option<std::time::SystemTime> {
+        self.metadata.as_ref().and_then(|m| m.modified().ok())
+    }
+
+    pub fn created(&self) -> Option<std::time::SystemTime> {
+        self.metadata.as_ref().and_then(|m| m.created().ok())
+    }
+
+    /// A real directory (a symlink to one is not).
+    pub fn is_dir(&self) -> bool {
+        self.file_type.is_some_and(|t| t.is_dir())
+    }
+
+    pub fn is_symlink(&self) -> bool {
+        self.file_type.is_some_and(|t| t.is_symlink())
+    }
+
+    /// Permission bits and file type; `None` when the metadata could not be read.
+    pub fn mode(&self) -> Option<u32> {
+        use std::os::unix::fs::MetadataExt;
+        self.metadata.as_ref().map(MetadataExt::mode)
+    }
+
+    /// An entry `readdir` returned but `lstat` could not read: only its name and, when the file
+    /// system reports it, its type are known.
+    pub fn unreadable(path: PathBuf, abs_path: PathBuf, file_type: Option<FileType>) -> Self {
+        let raw_name = path.file_name().unwrap_or(path.as_os_str()).to_os_string();
+        Self {
+            name: raw_name.to_string_lossy().into_owned(),
+            raw_name,
+            path,
+            abs_path,
+            metadata: None,
+            file_type,
+            link_target: None,
+            links_to_dir: false,
+            broken_link: false,
+            children: None,
+            git_status: None,
+            collapsed: None,
+            total_size: None,
+        }
     }
 
     pub fn from_path(path: PathBuf) -> std::io::Result<Self> {
@@ -81,7 +130,8 @@ impl Entry {
             broken_link,
             path,
             abs_path,
-            metadata,
+            file_type: Some(metadata.file_type()),
+            metadata: Some(metadata),
             name,
             raw_name,
             link_target,

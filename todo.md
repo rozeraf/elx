@@ -7,7 +7,6 @@ One commit per item (two small related ones may share).
 
 ### Features
 - [ ] Locale-aware month names (now always English `%b`).
-- [ ] Entries whose metadata cannot be read (a `drw-` directory) are dropped; `ls` lists them as `?????????`. Needs `Entry.metadata` to become optional across columns, sorting, icons and filters: discuss first (architecture).
 - [ ] Escape invisible Cf characters (U+200B, U+FEFF): look-alike names.
 - [ ] Honour `COLUMNS` for the grid when piped with `one_per_line = false`.
 - [ ] `--total-size`: mark partial totals (unreadable parts) in the listing.

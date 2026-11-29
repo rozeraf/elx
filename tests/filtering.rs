@@ -342,3 +342,49 @@ fn unreadable_directory_is_reported_and_the_rest_is_listed() {
         "{stdout}"
     );
 }
+
+#[test]
+fn entries_of_a_directory_without_search_permission_are_listed_with_question_marks() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new(&["noexec/a.txt", "noexec/sub/x"], "");
+    let dir = fixture.0.join("files/noexec");
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let output = common::elx()
+        .env("XDG_CONFIG_HOME", fixture.0.join("config"))
+        .args(["-l", "--no-icons", "--no-color", "--no-git"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    let root = std::fs::symlink_metadata(dir.join("a.txt")).is_ok();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if root {
+        return; // root can stat anything; nothing to test
+    }
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{stdout}{stderr}");
+    assert!(
+        stderr.contains("cannot access") && stderr.contains("a.txt"),
+        "{stderr}"
+    );
+    let words = |name: &str| -> Vec<String> {
+        stdout
+            .lines()
+            .find(|l| l.ends_with(name))
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(String::from)
+            .collect()
+    };
+    // Like ls: the type from readdir, then ? for everything that needs stat.
+    assert_eq!(
+        words(" a.txt"),
+        ["-?????????", "?", "?", "?", "?", "?", "a.txt"],
+        "{stdout}"
+    );
+    assert_eq!(
+        words(" sub").first().map(String::as_str),
+        Some("d?????????"),
+        "{stdout}"
+    );
+}

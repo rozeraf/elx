@@ -138,7 +138,9 @@ pub(crate) fn colored_name(
 /// `ls -F` indicators. Symlinks shown with their `-> target` get none, like `ls -lF`.
 pub(crate) fn classify_suffix(entry: &Entry) -> &'static str {
     use std::os::unix::fs::FileTypeExt;
-    let ft = entry.metadata.file_type();
+    let Some(ft) = entry.file_type else {
+        return "";
+    };
     if ft.is_dir() {
         "/"
     } else if ft.is_symlink() {
@@ -147,7 +149,7 @@ pub(crate) fn classify_suffix(entry: &Entry) -> &'static str {
         "|"
     } else if ft.is_socket() {
         "="
-    } else if ft.is_file() && entry.metadata.mode() & 0o111 != 0 {
+    } else if ft.is_file() && entry.mode().is_some_and(|m| m & 0o111 != 0) {
         "*"
     } else {
         ""
@@ -158,14 +160,13 @@ pub(crate) fn should_hyperlink(options: &DisplayOptions, entry: &Entry) -> bool 
     if !options.hyperlinks.enabled {
         return false;
     }
-    let ft = entry.metadata.file_type();
-    if ft.is_dir() {
+    if entry.is_dir() {
         return options.hyperlinks.dirs;
     }
-    if ft.is_symlink() {
+    if entry.is_symlink() {
         return options.hyperlinks.symlinks;
     }
-    if entry.metadata.mode() & 0o111 != 0 {
+    if entry.mode().is_some_and(|m| m & 0o111 != 0) {
         return options.hyperlinks.executables;
     }
     options.hyperlinks.files
@@ -195,12 +196,37 @@ impl<'a> ColumnFormatter<'a> {
         }
     }
 
+    /// What `ls -l` prints for an entry whose metadata could not be read: `?` for every value,
+    /// the type letter when `readdir` gave the type.
+    fn unknown_cell(&self, col: Column, entry: &Entry) -> Cell {
+        use crate::config::PermissionsFormat;
+        let content = match (col, self.options.permissions_format) {
+            (Column::Permissions, PermissionsFormat::Symbolic) => {
+                format!("{}?????????", type_letter(entry.file_type))
+            }
+            (Column::Permissions, PermissionsFormat::Octal) => "????".to_string(),
+            (Column::Permissions, PermissionsFormat::Both) => {
+                format!("{}????????? ????", type_letter(entry.file_type))
+            }
+            (Column::Permissions, PermissionsFormat::None) => String::new(),
+            _ => "?".to_string(),
+        };
+        Cell {
+            width: content.len(),
+            content,
+        }
+    }
+
     pub fn format_column(&self, col: Column, entry: &Entry) -> Cell {
-        let metadata = &entry.metadata;
+        // The git and name columns do not need it; every other column shows `?` without it.
+        let metadata = entry.metadata.as_ref();
 
         match col {
             Column::Permissions => {
                 use crate::config::PermissionsFormat;
+                let Some(metadata) = metadata else {
+                    return self.unknown_cell(col, entry);
+                };
 
                 let (content, width) = match self.options.permissions_format {
                     PermissionsFormat::Symbolic => {
@@ -239,11 +265,17 @@ impl<'a> ColumnFormatter<'a> {
                 Cell { content, width }
             }
             Column::Links => {
+                let Some(metadata) = metadata else {
+                    return self.unknown_cell(col, entry);
+                };
                 let content = metadata.nlink().to_string();
                 let width = content.len();
                 Cell { content, width }
             }
             Column::Owner => {
+                let Some(metadata) = metadata else {
+                    return self.unknown_cell(col, entry);
+                };
                 let uid = metadata.uid();
 
                 let owner_name = self
@@ -261,6 +293,9 @@ impl<'a> ColumnFormatter<'a> {
                 Cell { content, width }
             }
             Column::Group => {
+                let Some(metadata) = metadata else {
+                    return self.unknown_cell(col, entry);
+                };
                 let gid = metadata.gid();
 
                 let group_name = self
@@ -278,6 +313,9 @@ impl<'a> ColumnFormatter<'a> {
                 Cell { content, width }
             }
             Column::Size => {
+                let Some(metadata) = metadata else {
+                    return self.unknown_cell(col, entry);
+                };
                 use std::os::unix::fs::FileTypeExt;
                 let file_type = metadata.file_type();
                 let size_text = if file_type.is_block_device() || file_type.is_char_device() {
@@ -298,6 +336,9 @@ impl<'a> ColumnFormatter<'a> {
                 Cell { content, width }
             }
             Column::Date => {
+                let Some(metadata) = metadata else {
+                    return self.unknown_cell(col, entry);
+                };
                 let modified: DateTime<Local> =
                     metadata.modified().map(|t| t.into()).unwrap_or(self.now);
                 let date_str = format_date(modified, self.now);
@@ -385,6 +426,21 @@ pub(crate) fn name_cell(
         content = wrap_hyperlink(&file_uri(&entry.abs_path), &content);
     }
     Cell { content, width }
+}
+
+/// The first letter of a permission string, from a file type alone; `?` when it is unknown.
+fn type_letter(file_type: Option<std::fs::FileType>) -> char {
+    use std::os::unix::fs::FileTypeExt;
+    match file_type {
+        Some(t) if t.is_dir() => 'd',
+        Some(t) if t.is_symlink() => 'l',
+        Some(t) if t.is_fifo() => 'p',
+        Some(t) if t.is_socket() => 's',
+        Some(t) if t.is_char_device() => 'c',
+        Some(t) if t.is_block_device() => 'b',
+        Some(t) if t.is_file() => '-',
+        _ => '?',
+    }
 }
 
 fn format_permissions(mode: u32) -> String {

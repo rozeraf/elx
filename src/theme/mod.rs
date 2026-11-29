@@ -188,8 +188,11 @@ pub enum Kind {
 }
 
 pub fn kind(entry: &crate::fs::entry::Entry) -> Kind {
-    use std::os::unix::fs::{FileTypeExt, MetadataExt};
-    let file_type = entry.metadata.file_type();
+    use std::os::unix::fs::FileTypeExt;
+    // Unknown (metadata unreadable and no type from readdir): drawn as a plain file.
+    let Some(file_type) = entry.file_type else {
+        return Kind::File;
+    };
     if file_type.is_symlink() {
         if entry.broken_link {
             Kind::BrokenSymlink
@@ -206,7 +209,7 @@ pub fn kind(entry: &crate::fs::entry::Entry) -> Kind {
         Kind::Socket
     } else if file_type.is_block_device() || file_type.is_char_device() {
         Kind::Device
-    } else if entry.metadata.mode() & 0o111 != 0 {
+    } else if entry.mode().is_some_and(|m| m & 0o111 != 0) {
         Kind::Executable
     } else {
         Kind::File

@@ -107,10 +107,6 @@ enum Found {
         entry: Entry,
         descended: bool,
     },
-    Failed {
-        parent: PathBuf,
-        name: OsString,
-    },
     Error,
 }
 
@@ -225,23 +221,31 @@ impl Shared {
         if depth == 0 {
             return WalkState::Continue;
         }
+        // From readdir, so it is known even when lstat below fails.
+        let readdir_type = dirent.file_type();
         let path = dirent.into_path();
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
             return WalkState::Continue;
         };
         let parent = parent.to_path_buf();
         let abs_path = self.abs_root.join(self.rel(&path));
-        let mut entry = match Entry::with_abs_path(path.clone(), abs_path) {
+        let mut entry = match Entry::with_abs_path(path.clone(), abs_path.clone()) {
             Ok(entry) => entry,
             Err(err) => {
+                // Like ls: report it, then list it with what is known (`d????????? ... name`).
                 eprintln!(
                     "elx: cannot access '{}': {}",
                     crate::display::formatter::escape_terminal_os(path.as_os_str()),
                     io_message(&err)
                 );
-                let _ = tx.send(Found::Failed {
+                let _ = tx.send(Found::Error);
+                let git_status = Self::status(&self.dir_ctx(&parent, cache), name);
+                let mut entry = Entry::unreadable(path.clone(), abs_path, readdir_type);
+                entry.git_status = git_status;
+                let _ = tx.send(Found::Entry {
                     parent,
-                    name: name.to_os_string(),
+                    entry,
+                    descended: false,
                 });
                 return WalkState::Skip;
             }
@@ -253,7 +257,7 @@ impl Shared {
         }
 
         let mut descended = false;
-        if entry.metadata.is_dir() && depth < self.max_depth {
+        if entry.is_dir() && depth < self.max_depth {
             if self.collapse.matched(&path, true).is_ignore() {
                 entry.collapsed = Some(std::fs::read_dir(&path).map_or(0, |dir| dir.count()));
             } else {
@@ -290,7 +294,6 @@ impl Shared {
         &self,
         dir: &Path,
         shown: &HashSet<OsString>,
-        failed: &HashSet<OsString>,
         cache: &mut HashMap<PathBuf, DirCtx>,
     ) -> HiddenCounts {
         let mut hidden = HiddenCounts::default();
@@ -300,8 +303,8 @@ impl Shared {
         let ctx = self.dir_ctx(dir, cache);
         for dirent in read.flatten() {
             let name = dirent.file_name();
-            // Unreadable entries were already reported as errors, they are not "hidden".
-            if shown.contains(&name) || failed.contains(&name) {
+            // Shown entries, unreadable ones included (reported as errors), are not "hidden".
+            if shown.contains(&name) {
                 continue;
             }
             let entry_path = dirent.path();
@@ -387,7 +390,6 @@ impl Walker {
 
         let mut stats = WalkStats::default();
         let mut children: HashMap<PathBuf, Vec<Entry>> = HashMap::new();
-        let mut failed: HashMap<PathBuf, HashSet<OsString>> = HashMap::new();
         let mut descended: HashSet<PathBuf> = HashSet::from([self.path.clone()]);
         for found in rx {
             match found {
@@ -401,16 +403,12 @@ impl Walker {
                     }
                     children.entry(parent).or_default().push(entry);
                 }
-                Found::Failed { parent, name } => {
-                    stats.errors += 1;
-                    failed.entry(parent).or_default().insert(name);
-                }
                 Found::Error => stats.errors += 1,
             }
         }
 
         if self.opts.count_hidden {
-            stats.hidden = count_all_hidden(&shared, &descended, &children, &failed);
+            stats.hidden = count_all_hidden(&shared, &descended, &children);
         }
         if self.opts.fs_order {
             restore_fs_order(&mut children);
@@ -460,18 +458,15 @@ fn count_all_hidden(
     shared: &Shared,
     descended: &HashSet<PathBuf>,
     children: &HashMap<PathBuf, Vec<Entry>>,
-    failed: &HashMap<PathBuf, HashSet<OsString>>,
 ) -> HiddenCounts {
     let dirs: Vec<&PathBuf> = descended.iter().collect();
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     let chunk = dirs.len().div_ceil(threads).max(1);
-    let no_failures = HashSet::new();
     let mut total = HiddenCounts::default();
     std::thread::scope(|scope| {
         let workers: Vec<_> = dirs
             .chunks(chunk)
             .map(|dirs| {
-                let no_failures = &no_failures;
                 scope.spawn(move || {
                     let mut cache = HashMap::new();
                     let mut counts = HiddenCounts::default();
@@ -482,8 +477,7 @@ fn count_all_hidden(
                             .flatten()
                             .filter_map(|e| e.path.file_name().map(OsString::from))
                             .collect();
-                        let failed = failed.get(*dir).unwrap_or(no_failures);
-                        counts.add(&shared.count_hidden(dir, &shown, failed, &mut cache));
+                        counts.add(&shared.count_hidden(dir, &shown, &mut cache));
                     }
                     counts
                 })

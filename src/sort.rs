@@ -137,8 +137,8 @@ fn cmp_by_key(a: &Entry, ka: &Keys, b: &Entry, kb: &Keys, key: SortKey) -> std::
             .cmp(&kb.extension)
             .then_with(|| ka.name(a).cmp(kb.name(b))),
         SortKey::Size => a.size().cmp(&b.size()),
-        SortKey::Modified => a.metadata.modified().ok().cmp(&b.metadata.modified().ok()),
-        SortKey::Created => a.metadata.created().ok().cmp(&b.metadata.created().ok()),
+        SortKey::Modified => a.modified().cmp(&b.modified()),
+        SortKey::Created => a.created().cmp(&b.created()),
         SortKey::GitStatus => git_priority(&a.git_status).cmp(&git_priority(&b.git_status)),
     }
 }
@@ -158,8 +158,8 @@ fn compare_entries(
 
     // Grouping (dirs, dotfiles) is never affected by reverse.
     if opts.group_dirs != GroupDirs::Mixed {
-        let a_dir = a.metadata.is_dir() || a.links_to_dir;
-        let b_dir = b.metadata.is_dir() || b.links_to_dir;
+        let a_dir = a.is_dir() || a.links_to_dir;
+        let b_dir = b.is_dir() || b.links_to_dir;
         if a_dir != b_dir {
             let dirs_first = if a_dir {
                 Ordering::Less

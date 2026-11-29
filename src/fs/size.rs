@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 pub fn fill(entries: &mut [Entry]) -> usize {
     let mut candidates: Vec<PathBuf> = entries
         .iter()
-        .filter(|e| e.metadata.is_dir())
+        .filter(|e| e.is_dir())
         .map(|e| e.path.clone())
         .collect();
     // Sorted, a directory comes before everything inside it.
@@ -35,7 +35,7 @@ pub fn fill(entries: &mut [Entry]) -> usize {
 
 fn assign(entries: &mut [Entry], totals: &HashMap<PathBuf, u64>) {
     for entry in entries {
-        if entry.metadata.is_dir() {
+        if entry.is_dir() {
             entry.total_size = Some(totals.get(&entry.path).copied().unwrap_or(0));
         }
         if let Some(children) = &mut entry.children {

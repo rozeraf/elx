@@ -406,6 +406,11 @@ left-aligned.
 | `date` | Modification time, local: `%b %d %H:%M` (e.g. `Nov 28 20:42`), or `%b %d  %Y` (e.g. `Mar 14  2019`) when older than six months or in the future, like `ls`. Cyan. |
 | `name` | Icon, colored name, classify suffix, ` -> target` for symlinks (target cyan, not resolved). |
 
+An entry that `readdir` returns but `lstat` cannot read (inside a directory with read but no search
+permission) is still listed, like `ls`: the error goes to stderr (exit status 1), the permissions are
+the type letter from `readdir` followed by `?????????`, and every other column shows `?`. It sorts as
+size 0 with no time, and size and time filters never match it.
+
 ### 6.3 Tree
 
 ```

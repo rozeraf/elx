@@ -36,7 +36,7 @@ impl EntryFilter {
 
     fn within_bounds(&self, entry: &Entry) -> bool {
         let size = entry.size();
-        let modified = entry.metadata.modified().ok();
+        let modified = entry.modified();
         self.larger.is_none_or(|n| size > n)
             && self.smaller.is_none_or(|n| size < n)
             && self.newer.is_none_or(|t| modified.is_some_and(|m| m >= t))
@@ -44,7 +44,7 @@ impl EntryFilter {
     }
 
     fn matches(&self, entry: &Entry) -> bool {
-        let is_dir = entry.metadata.is_dir();
+        let is_dir = entry.is_dir();
         let type_ok = if self.dirs_only {
             is_dir
         } else if self.files_only {
