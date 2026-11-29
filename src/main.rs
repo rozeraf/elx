@@ -62,14 +62,32 @@ fn run() -> Result<()> {
         let Some(config_path) = Config::get_config_path() else {
             anyhow::bail!("no config directory: neither XDG_CONFIG_HOME nor HOME is set");
         };
-        if config_path.exists() {
-            anyhow::bail!("configuration already exists at {}", config_path.display());
-        }
+        let shown = display::formatter::escape_terminal_os(config_path.as_os_str());
         if let Some(parent) = config_path.parent() {
-            std::fs::create_dir_all(parent)?;
+            std::fs::create_dir_all(parent).map_err(|err| {
+                anyhow::anyhow!(
+                    "cannot create directory '{}': {}",
+                    display::formatter::escape_terminal_os(parent.as_os_str()),
+                    fs::walker::io_message(&err)
+                )
+            })?;
         }
-
-        std::fs::write(&config_path, Config::get_default_config_template())?;
+        // create_new: never follows a symlink at the path (dangling or not) and never replaces a
+        // file that appeared since; either is "already exists".
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&config_path)
+            .map_err(|err| match err.kind() {
+                std::io::ErrorKind::AlreadyExists => {
+                    anyhow::anyhow!("configuration already exists at '{shown}'")
+                }
+                _ => anyhow::anyhow!("cannot create '{shown}': {}", fs::walker::io_message(&err)),
+            })?;
+        file.write_all(Config::get_default_config_template().as_bytes())
+            .map_err(|err| {
+                anyhow::anyhow!("cannot write '{shown}': {}", fs::walker::io_message(&err))
+            })?;
         println!(
             "Default configuration written to: {}",
             display::formatter::escape_terminal_os(config_path.as_os_str())

@@ -84,6 +84,37 @@ fn mode_sections_set_depth_and_sort() {
 }
 
 #[test]
+fn init_config_never_follows_a_symlink_and_names_the_path_in_errors() {
+    let dir = std::env::temp_dir().join(format!("elx-init-config-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("cfg/elx")).unwrap();
+    let target = dir.join("outside.toml");
+    std::os::unix::fs::symlink(&target, dir.join("cfg/elx/config.toml")).unwrap();
+    std::fs::write(dir.join("not-a-dir"), "").unwrap();
+    let init = |config_home: std::path::PathBuf| {
+        Command::new(env!("CARGO_BIN_EXE_elx"))
+            .env("XDG_CONFIG_HOME", config_home)
+            .arg("--init-config")
+            .output()
+            .unwrap()
+    };
+    let dangling = init(dir.join("cfg"));
+    let blocked = init(dir.join("not-a-dir"));
+    let fresh = init(dir.join("fresh"));
+    let written = std::fs::read_to_string(dir.join("fresh/elx/config.toml")).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(dangling.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&dangling.stderr).contains("already exists"));
+    assert!(!target.exists(), "the symlink target was written");
+    let stderr = String::from_utf8_lossy(&blocked.stderr);
+    assert!(
+        stderr.contains("cannot create directory '") && stderr.contains("not-a-dir"),
+        "{stderr}"
+    );
+    assert!(fresh.status.success() && written.contains("[theme]"));
+}
+
+#[test]
 fn completions_cover_flags_and_value_enums() {
     for shell in ["bash", "zsh", "fish"] {
         let output = Command::new(env!("CARGO_BIN_EXE_elx"))
