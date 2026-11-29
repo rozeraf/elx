@@ -152,6 +152,9 @@ dotfiles_first = false
 reverse = false
 ```
 
+Names compare by Unicode code point (after lowercasing with `ignore_case`), not by your locale:
+`ä` sorts after `z`. `name_natural` also compares digit runs as numbers (`v2` before `v10`).
+
 `-t`, `-S`, `-X`, `-v` and `-U` are shorthands; `-r` reverses whatever order is in effect,
 so `-tr` lists the oldest first.
 

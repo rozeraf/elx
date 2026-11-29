@@ -742,7 +742,7 @@ by = "name"
 # Tiebreaker when primary values are equal (same keys available, or omit)
 # secondary_by = "name"
 
-# Case-insensitive comparison for name/extension keys
+# Case-insensitive comparison for name/extension keys (by Unicode code point, not the locale)
 ignore_case = true
 
 # Reverse sort order (applies to sort keys, not to dir/dotfile grouping)

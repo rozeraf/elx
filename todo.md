@@ -8,8 +8,6 @@ One commit per item (two small related ones may share).
 ### Features
 - [ ] Locale-aware month names (now always English `%b`).
 - [ ] `--total-size`: mark partial totals (unreadable parts) in the listing.
-- [ ] Hidden-entries footer may blame the wrong reason (`.elxignore` + gitignored counted under `-G`; anything unexplained under `-u`).
-- [ ] Document that sorting is by code point (no locale collation, e.g. tr_TR).
 
 ### Code and build
 - [ ] A real benchmark setup (a script in `scripts/`, reproducible fixtures) and measurements across many scenarios (flat/deep/huge trees, git repo vs not, grid/long/tree, cold/warm cache, to a pipe and to a pty) against `ls`, `eza` and `lsd`.
