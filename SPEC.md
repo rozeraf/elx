@@ -474,8 +474,9 @@ Comparison order for two entries:
 
 Keys: `name` (string, case-insensitive by default; compared by Unicode code point after Unicode
 lowercasing, not by the locale's collation, so `ä` sorts after `z`, `Z` and `z` tie before the exact
-name decides, and Turkish `I`/`ı` rules do not apply, whatever `LANG`/`LC_COLLATE` say), `name_natural` (digit runs compared as
-numbers: `v2 < v10`), `extension` (then name), `size`, `modified`, `created`,
+name decides, and Turkish `I`/`ı` rules do not apply, whatever `LANG`/`LC_COLLATE` say; bytes that
+are not UTF-8 compare as U+FFFD, then by the raw name), `name_natural` (digit runs compared as
+numbers: `v2 < v10`; runs beyond `u64` compare as equal and the name decides), `extension` (then name), `size`, `modified`, `created`,
 `git_status` (U, M, A, D, ?, !, clean), `none` (filesystem order).
 `-t` and `-S` sort their key descending (newest/largest first) without touching `reverse`, so ties
 still go by name A→Z, as in ls; `-r` then reverses the whole order, ties included. In tree view every directory's children are sorted the same

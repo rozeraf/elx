@@ -8,6 +8,7 @@ One commit per item (two small related ones may share).
 ### Features
 - [ ] Locale-aware month names (now always English `%b`).
 - [ ] `--total-size`: mark partial totals (unreadable parts) in the listing.
+- [ ] `-R`: report `cannot open directory` for listed subdirectories that cannot be read, like GNU `ls -R` (exit status is already 1).
 
 ### Code and build
 - [ ] A real benchmark setup (a script in `scripts/`, reproducible fixtures) and measurements across many scenarios (flat/deep/huge trees, git repo vs not, grid/long/tree, cold/warm cache, to a pipe and to a pty) against `ls`, `eza` and `lsd`.
@@ -15,4 +16,5 @@ One commit per item (two small related ones may share).
 - [ ] Grid layout is O(entries × candidate columns), like GNU ls; the column bound uses the narrowest name, which only helps with long names. A one-pass layout (all column counts at once) if it ever matters.
 - [ ] Font-directory scan for `icons = "auto"` runs on every tty invocation: unbounded with many fonts.
 - [ ] Fewer allocations when formatting long/tree rows: ~10 µs of own time per line (`elx -Tla -u` on 223k entries: ~2.2 s user to /dev/null), from `format!`/`to_string` per cell and per painted span. Profile first (`perf`).
+- [ ] Hidden-entries footer: measure the `.ignore`/`.elxignore` ancestor check on a big, deep tree with many hidden entries (cached per directory per thread, one lookup per ancestor per hidden entry).
 - [ ] Release profile: consider `lto = "thin"` (binary is ~10 MB, mostly gix).
