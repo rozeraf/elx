@@ -10,7 +10,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Security
 
 ### Bugs
-- [ ] Grid layout cost grows with terminal width × entries: start from `width / (min width + 2)` columns.
 
 ### CI and packaging
 - [ ] `make dist` tarball is not reproducible (member mtimes, gzip header): `--mtime` from the last commit, `gzip -n`.
@@ -49,6 +48,8 @@ In this order; every fix with a regression test where it makes sense.
 - [ ] Document that sorting is by code point (no locale collation, e.g. tr_TR).
 
 - [ ] Entries whose metadata cannot be read (a `drw-` directory) are dropped; `ls` lists them as `?????????`. Needs `Entry.metadata` to become optional across columns, sorting, icons and filters: discuss first (architecture).
+
+- [ ] Grid layout is O(entries × candidate columns), like GNU ls; the column bound now uses the narrowest name, which only helps with long names. A one-pass layout (all column counts at once) if it ever matters.
 
 ### Code and build
 - [ ] Font-directory scan for `icons = "auto"` runs on every tty invocation: unbounded with many fonts.

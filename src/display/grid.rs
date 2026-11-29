@@ -42,13 +42,15 @@ pub fn render(options: GridOptions) -> String {
             + "\n";
     }
 
-    let mut max_cols = options.terminal_width / 2; // Rough upper bound
-    if max_cols > count {
-        max_cols = count;
-    }
-    if max_cols == 0 {
-        max_cols = 1;
-    }
+    // Every column is at least as wide as the narrowest name, plus two spaces between columns,
+    // so more columns than this can never fit. Each candidate costs a pass over all entries.
+    let narrowest = options
+        .entries
+        .iter()
+        .map(|e| e.display_width)
+        .min()
+        .unwrap_or(0);
+    let max_cols = ((options.terminal_width + 2) / (narrowest + 2)).clamp(1, count);
 
     for cols in (2..=max_cols).rev() {
         let rows = count.div_ceil(cols);
@@ -106,6 +108,53 @@ fn build_grid(entries: &[GridEntry], rows: usize, cols: usize, col_widths: &[usi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The column count that fits, trying every count: what the bound must never change.
+    fn widest_fit(widths: &[usize], width: usize) -> usize {
+        (1..=widths.len())
+            .rev()
+            .find(|&cols| {
+                let rows = widths.len().div_ceil(cols);
+                let total: usize = widths
+                    .chunks(rows)
+                    .map(|c| c.iter().copied().max().unwrap_or(0))
+                    .sum();
+                total + 2 * (cols - 1) <= width
+            })
+            .unwrap_or(1)
+    }
+
+    #[test]
+    fn the_column_bound_never_excludes_a_layout_that_fits() {
+        let mut seed = 7u64;
+        for case in 0..300 {
+            let count = 1 + case % 40;
+            let widths: Vec<usize> = (0..count)
+                .map(|_| {
+                    seed = seed
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    1 + (seed >> 33) as usize % 12
+                })
+                .collect();
+            let width = 10 + case % 70;
+            let entries = widths
+                .iter()
+                .map(|w| GridEntry {
+                    display_name: "x".repeat(*w),
+                    display_width: *w,
+                })
+                .collect();
+            let out = render(GridOptions {
+                terminal_width: width,
+                entries,
+                one_per_line: false,
+            });
+            let lines = out.lines().count();
+            let expected_rows = count.div_ceil(widest_fit(&widths, width));
+            assert_eq!(lines, expected_rows, "case {case}: {widths:?} in {width}");
+        }
+    }
 
     #[test]
     fn test_single_file() {
