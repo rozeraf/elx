@@ -16,4 +16,4 @@ One commit per item (two small related ones may share).
 - [ ] Linux only: say so plainly or remove the fake `cfg(unix)` guards (unix traits are imported unconditionally anyway).
 - [ ] Fewer allocations when formatting long/tree rows: ~10 µs of own time per line (`elx -Tla -u` on 223k entries: ~2.2 s user to /dev/null), from `format!`/`to_string` per cell and per painted span. Profile first (`perf`).
 - [ ] Release profile: consider `lto = "thin"` (binary is ~10 MB, mostly gix).
-- [ ] CI: tests on push/PR; prebuilt binaries for an `elx-bin` AUR package.
+- [ ] AUR `elx-bin`: PKGBUILD installing the release asset `elx-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` (checksum from its `.b2` asset), `provides=(elx)`, `conflicts=(elx)`; after the first release that has the asset (0.4.0).

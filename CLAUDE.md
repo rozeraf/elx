@@ -12,6 +12,7 @@ filtering via `ignore`, layered config via `figment`.
 - `cargo build` / `cargo test` / `cargo clippy`
 - `make install`: release build into `~/.local/bin/elx` plus man page and shell completions under `~/.local/share`; `PREFIX=/usr DESTDIR=...` for packaging.
 - `make changelog`: regenerate `CHANGELOG.md` (needs `git-cliff`).
+- `make dist`: `dist/elx-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` (stripped binary, man page, completions, licenses, README) plus `.b2`/`.sha256`; the release workflow runs it, and `elx-bin` will install from that asset.
 - `make licenses`: regenerate `THIRD-PARTY-LICENSES.html` from `Cargo.lock` (needs `cargo-about`; config in `about.toml`, template `about.hbs`). The PKGBUILD installs it next to `LICENSE`.
 - Manual check: `./target/debug/elx -l`, `-T --depth 2`, `--no-color --no-icons` (no TTY changes the defaults, see `[when_not_tty]`). `--print-config` and `--print-theme` show what a command line ends up with.
 - Isolated config for manual checks: `XDG_CONFIG_HOME=<absolute path>` (the `dirs` crate ignores a relative one and falls back to the real `~/.config`).
@@ -37,7 +38,7 @@ filtering via `ignore`, layered config via `figment`.
 5. Commit `chore: release X.Y.Z` (Cargo.toml, Cargo.lock, CHANGELOG.md, THIRD-PARTY-LICENSES.html).
 6. Merge: `git switch main && git merge --ff-only dev`.
 7. Tag: `git tag -s -u 8180ACCD03D345F7681D2D37DDCE5997AEB9743D -m "elx X.Y.Z" vX.Y.Z` (signed; `update.sh` verifies tags).
-8. Push: `git push origin dev main vX.Y.Z`. The tag runs `.github/workflows/release.yml`: a GitHub release with notes from `git-cliff --latest`; check it succeeded (`gh run list`).
+8. Push: `git push origin dev main vX.Y.Z`. The tag runs `.github/workflows/release.yml` (ubuntu-22.04 for an older glibc): checks the tag against `Cargo.toml`, runs the tests and `make dist`, and creates the GitHub release with notes from `git-cliff --latest` and the tarball + checksums; check it succeeded (`gh run list`). `.github/workflows/ci.yml` runs fmt, clippy `-D warnings`, tests and an MSRV (1.88) build on pushes to `main` and on PRs.
 9. Package: with `main` still checked out (it archives HEAD), `cd ~/projects && ./update.sh raf elx build < /dev/null`, then `publish`. PKGBUILD lives in `~/projects/elx-package/`.
 10. `git switch dev`. Installing the package needs sudo: give the user `sudo pacman -Syu elx`.
 

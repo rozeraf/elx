@@ -9,11 +9,26 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    # An older Ubuntu than needed on purpose: the binary links against glibc, and an older glibc
+    # runs on Arch and on most other current distributions.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Tag matches Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, Cargo.toml $version"; exit 1; }
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Package
+        run: make dist
 
       - name: Generate release notes
         uses: orhun/git-cliff-action@v4
@@ -27,3 +42,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           body_path: RELEASE_NOTES.md
+          files: |
+            dist/*.tar.gz
+            dist/*.tar.gz.b2
+            dist/*.tar.gz.sha256
