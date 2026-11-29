@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 pub struct HyperlinkConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
@@ -38,7 +38,7 @@ impl Default for HyperlinkConfig {
 
 /// `[hyperlinks]` inside a mode section: the same keys, each optional.
 #[derive(Deserialize, Serialize, Debug, Default, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 pub struct HyperlinkOverrides {
     pub enabled: Option<bool>,
     pub files: Option<bool>,
@@ -82,7 +82,7 @@ pub enum GroupDirs {
 }
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 pub struct SortConfig {
     #[serde(default)]
     pub by: SortKey,
@@ -120,7 +120,7 @@ impl Default for SortConfig {
 
 /// `[sort]` inside a mode section: the same keys, each optional.
 #[derive(Deserialize, Serialize, Debug, Default, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 pub struct SortOverrides {
     pub by: Option<SortKey>,
     pub secondary_by: Option<SortKey>,
@@ -143,7 +143,7 @@ impl SortOverrides {
 
 /// `[theme]` in config.toml. A theme file holds the same tables, without `file`.
 #[derive(Deserialize, Serialize, Debug, Default, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 pub struct ThemeConfig {
     /// A theme file: a path (relative to the config directory) or a name from `themes/`.
     #[serde(default)]
@@ -158,7 +158,7 @@ pub struct ThemeConfig {
 }
 
 #[derive(Deserialize, Serialize, Debug, Default, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 pub struct ThemeFile {
     #[serde(default)]
     pub colors: ThemeColors,
@@ -191,7 +191,7 @@ pub struct ThemeColors {
 
 /// `[filter.NAME]`: patterns that `--filter NAME` adds to `--only` and `--ignore`.
 #[derive(Deserialize, Serialize, Debug, Default, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 pub struct FilterProfile {
     #[serde(default)]
     pub only: Vec<String>,
@@ -200,7 +200,7 @@ pub struct FilterProfile {
 }
 
 #[derive(Deserialize, Serialize, Debug)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 pub struct Config {
     /// Written by v0.1.x `--init-config`; accepted and ignored so those configs keep loading.
     #[serde(default, rename = "schema_version", skip_serializing)]
@@ -276,7 +276,10 @@ pub enum GitIgnoreMode {
 
 /// Also accepts the old boolean form: `true` = hide, `false` = show.
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(
+    untagged,
+    expecting = "expected \"hide\", \"dim\", \"show\" or true/false"
+)]
 enum GitIgnoreValue {
     Bool(bool),
     Name(GitIgnoreName),
@@ -312,7 +315,10 @@ pub enum When {
 
 /// Also accepts a boolean: `true` = always, `false` = never (the pre-0.4 form of `icons`).
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(
+    untagged,
+    expecting = "expected \"auto\", \"always\", \"never\" or true/false"
+)]
 enum WhenValue {
     Bool(bool),
     Name(WhenName),
@@ -347,7 +353,7 @@ pub enum PermissionsFormat {
 }
 
 #[derive(Deserialize, Serialize, Debug)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 pub struct LongConfig {
     #[serde(default = "default_columns", deserialize_with = "non_empty_columns")]
     pub columns: Vec<Column>,
@@ -439,7 +445,7 @@ fn default_columns() -> Vec<Column> {
 /// Keys left unset inherit the base value. Lists (`ignore`, `collapse`) replace the base list
 /// instead of extending it, so a mode can drop a pattern.
 #[derive(Deserialize, Serialize, Debug, Default, Clone)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, expecting = "a table")]
 pub struct ModeOverrides {
     pub icons: Option<When>,
     pub color: Option<bool>,
@@ -849,6 +855,18 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("built-in defaults"), "{text}");
+    }
+
+    #[test]
+    fn config_errors_do_not_name_rust_types() {
+        let (_, problems) = load("icons = \"sometimes\"\ngit_ignore = 3\nlong = 5\n");
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        for problem in &problems {
+            assert!(
+                !problem.contains("enum") && !problem.contains("struct"),
+                "{problem}"
+            );
+        }
     }
 
     #[test]

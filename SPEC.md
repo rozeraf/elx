@@ -69,13 +69,13 @@ are not affected by an `ls` alias.
 | `--hyperlinks[=WHEN]`, `--no-hyperlinks` | OSC 8 hyperlinks: `always`, `never`, `auto`: on a terminal with `TERM` set and not `dumb`. |
 | `--theme <NAME\|PATH>` | Theme file to use, over the config's `[theme]` (section 4.5). A missing file or name is a command-line error. |
 | `--no-theme` | Built-in theme only: no theme file, no `[theme]` keys from the config. |
-
-WHEN values need `=` (`--color=never`), so a following path is never taken as a value. The later
-of `--x` and `--no-x` wins.
 | `-F`, `--classify` | Append an indicator like `ls -F`: `/` directory, `@` symlink, `*` executable file, `\|` FIFO, `=` socket. A symlink shown with `-> target` (long and tree views) gets none, like `ls -lF`; a symlink to a directory gets `@`, not `/`. |
 | `-o`, `--octal` | Permissions column in octal (`0755`). Overrides `long.permissions_format`. |
 | `--bytes` | Exact sizes in bytes in the size column (`17378`), right-aligned, no unit. |
 | `--total-size` | A directory's size is the total of everything below it, like `du --apparent-size -x`: the sizes of all files, links (their own size, not followed) and special files in the subtree, hidden and ignored ones included; directories' own sizes are not counted, an empty directory is `0 B`. Hard links count once, under their smallest path. Mount points are not entered: directories listed in `/proc/self/mountinfo` below the measured one (another disk, `/proc`, a separately mounted btrfs subvolume such as `/home` or `/.snapshots`, and bind mounts of the same file system, which `du -x` counts twice). A btrfs subvolume that is only a directory (`btrfs subvolume create`, container storage, snapshots kept in the tree) is counted like one, snapshots at their full logical size. Without a readable mount table, every device change is a boundary, as with `du -x`. Sizes are logical: btrfs compression and shared extents are not visible through `stat`. Unreadable parts are reported on stderr like listing errors (exit status 1) and not counted. Every subtree is walked in full, whatever `--depth` and `collapse` say, so this is slow on big trees and off by default. The total is shown in the size column and used by `-S` and `--larger`/`--smaller` with `-D` (`elx -D --larger 1G --total-size`). |
+
+WHEN values need `=` (`--color=never`), so a following path is never taken as a value. The later
+of `--x` and `--no-x` wins.
 
 ### 3.3 Filtering
 
