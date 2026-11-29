@@ -42,6 +42,10 @@ make && sudo make install PREFIX=/usr/local  # system-wide
 cargo install --locked --git https://github.com/rozeraf/elx
 ```
 
+**Prebuilt binary** (x86_64 Linux, glibc 2.34 or newer): `elx-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz`
+from the [GitHub releases](https://github.com/rozeraf/elx/releases) holds the binary, the man page,
+completions and these docs; checksums are next to it (`.b2`, `.sha256`).
+
 **Arch Linux:** `pacman -S elx` from the [raf](https://github.com/rozeraf/raf-repo) repository
 (see its README for the signing key and the `pacman.conf` section).
 

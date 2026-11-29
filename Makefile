@@ -40,8 +40,8 @@ clean:
 changelog:
 	git-cliff $(if $(TAG),--tag $(TAG)) -o CHANGELOG.md
 
-# dist/elx-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz: the stripped binary, man page, completions and
-# licenses, plus .b2 and .sha256 checksums. CI attaches it to the GitHub release; elx-bin uses it.
+# dist/elx-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz: the stripped binary, man page, completions,
+# licenses and the docs README links to, plus .b2 and .sha256 checksums. CI attaches it to the GitHub release; elx-bin uses it.
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
 DIST := elx-$(VERSION)-x86_64-unknown-linux-gnu
 SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || echo 0)
@@ -54,7 +54,8 @@ dist: $(BIN)
 	$(BIN) --completions bash > dist/$(DIST)/completions/elx.bash
 	$(BIN) --completions zsh > dist/$(DIST)/completions/_elx
 	$(BIN) --completions fish > dist/$(DIST)/completions/elx.fish
-	install -m644 LICENSE THIRD-PARTY-LICENSES.html README.md dist/$(DIST)/
+	install -m644 LICENSE THIRD-PARTY-LICENSES.html README.md SPEC.md dist/$(DIST)/
+	install -Dm644 -t dist/$(DIST)/docs/ docs/config.md docs/screenshot.png
 	@# Reproducible: the same sources give the same tarball (mtimes from the last commit, no gzip
 	@# timestamp), so a re-run release does not change the checksum elx-bin pins.
 	tar -C dist --sort=name --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w \

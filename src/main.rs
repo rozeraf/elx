@@ -20,6 +20,39 @@ use sort::{SortOptions, sort_entries};
 use std::io::Write;
 use theme::Theme;
 
+const MAN_EXTRA: &str = r#".SH ENVIRONMENT
+.TP
+\fBELX_\fR\fIKEY\fR
+Any config key, with \fB__\fR between nested keys: \fBELX_ICONS=never\fR, \fBELX_LONG__HEADERS=false\fR. Values are TOML values, so a list keeps its brackets: \fBELX_IGNORE='["*.log"]'\fR.
+.TP
+\fBNO_COLOR\fR
+Set and not empty: no colors, unless \fB\-\-color=always\fR.
+.TP
+\fBTERM\fR
+Unset, empty or \fBdumb\fR: no automatic colors, icons or hyperlinks.
+.TP
+\fBLS_COLORS\fR
+Used as a theme layer only with \fB[theme] ls_colors = true\fR.
+.TP
+\fBXDG_CONFIG_HOME\fR, \fBHOME\fR
+Where the config directory is. Without either (and without a passwd entry) no config file is read.
+.SH FILES
+.TP
+\fI$XDG_CONFIG_HOME/elx/config.toml\fR
+The config, usually \fI~/.config/elx/config.toml\fR; \fBelx \-\-init\-config\fR writes one with every key, commented.
+.TP
+\fI~/.config/elx/theme.toml\fR
+The theme, used when it exists; \fBelx \-\-print\-theme\fR prints one to start from.
+.TP
+\fI~/.config/elx/themes/NAME.toml\fR
+Themes for \fB\-\-theme NAME\fR and \fB[theme] file\fR.
+.TP
+\fI.elxignore\fR
+Ignore patterns for a directory and everything below it, like \fI.gitignore\fR, also outside git repositories.
+.SH SEE ALSO
+\fBls\fR(1), \fBdircolors\fR(1); the configuration guide (docs/config.md) and SPEC.md shipped with elx.
+"#;
+
 fn main() {
     if let Err(err) = run() {
         eprintln!(
@@ -39,8 +72,17 @@ fn run() -> Result<()> {
 
     let mut args = Cli::parse();
     if args.man {
-        clap_mangen::Man::new(<Cli as clap::CommandFactory>::command())
-            .render(&mut std::io::stdout())?;
+        // clap's sections, with ENVIRONMENT, FILES and SEE ALSO before VERSION, where man pages
+        // have them.
+        let man = clap_mangen::Man::new(<Cli as clap::CommandFactory>::command());
+        let out = &mut std::io::stdout();
+        man.render_title(out)?;
+        man.render_name_section(out)?;
+        man.render_synopsis_section(out)?;
+        man.render_description_section(out)?;
+        man.render_options_section(out)?;
+        out.write_all(MAN_EXTRA.as_bytes())?;
+        man.render_version_section(out)?;
         return Ok(());
     }
     if let Some(shell) = args.completions {

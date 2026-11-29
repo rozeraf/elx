@@ -137,7 +137,8 @@ Among `-t -S -X -v -U --sort`, the last one on the command line wins.
    `--init-config` fails.
 3. Environment variables `ELX_<KEY>`, e.g. `ELX_ICONS=false`; `__` separates nested keys, so
    `ELX_LONG__HEADERS=false` sets `[long] headers`. Variables whose first part is not a config key
-   (`ELX_FOO`) are ignored.
+   (`ELX_FOO`) are ignored. Values are read as TOML values, so a list needs TOML syntax:
+   `ELX_IGNORE='["*.log", "*.tmp"]'`; a bare `ELX_IGNORE=*.log` is not a list and is reported.
 4. Mode sections, in this order, each only when its mode is active:
    `[long]` (`-l`), `[all]` (`-a`/`-u`), `[tree]` (`-T`/`-L`), `[when_not_tty]` (stdout is not a
    terminal).

@@ -88,7 +88,8 @@ ELX_TREE__SORT__BY=size elx -T
 ```
 
 They sit between the config file and the mode sections. Variables whose first part is not a config
-key (`ELX_FOO`) are ignored.
+key (`ELX_FOO`) are ignored. Values are TOML values, so lists keep their brackets and quotes:
+`ELX_IGNORE='["*.log", "*.tmp"]'`.
 
 ## Recipes
 

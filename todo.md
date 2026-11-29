@@ -14,9 +14,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Tests
 
 ### Docs and comments
-- [ ] Undocumented: `ELX_IGNORE` needs list syntax (`'["*.log"]'`); staged renames show `M`; release binary needs glibc ≥ 2.34; `--print-config` does not show `[long]` columns/headers or per-type hyperlinks.
-- [ ] Man page: FILES and ENVIRONMENT sections (config path, `ELX_*`, `NO_COLOR`, `LS_COLORS`, `TERM`).
-- [ ] The release tarball's README links to files it does not contain.
 - [ ] Comments: config.rs "ties keep filesystem order" (wrong), template "Colors (and later icons)", template `[all] (-a)` (also `-A`/`-u`), misplaced main.rs "ls -R names every directory"; missing *why* at size.rs empty-parent filter and walker.rs `.git` exists check.
 - [ ] Small code cleanups: `SortOptions` duplicates `SortConfig`; `Local::now()` per date cell; `format!` per byte in `file_uri`; `use clap::Parser` after a function; grid tests named `test_*`.
 
