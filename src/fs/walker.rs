@@ -300,25 +300,33 @@ impl Shared {
         }
     }
 
-    /// Whether `.ignore`/`.elxignore` files hide `path`: the nearest directory with a matching rule
-    /// decides, as in the `ignore` crate (`.elxignore` over `.ignore`, parents of the root too).
-    fn hidden_by_ignore_files(
-        &self,
-        path: &Path,
-        is_dir: bool,
-        matchers: &mut HashMap<PathBuf, Option<Gitignore>>,
-    ) -> bool {
+    /// Whether `.ignore`/`.elxignore` files hide `path` (canonical, as the `ignore` crate reads
+    /// the parents of a canonicalized root). Like the crate: the nearest match in each kind of
+    /// file, parents of the root included, then `.elxignore`'s answer if it has one, else `.ignore`'s.
+    fn hidden_by_ignore_files(path: &Path, is_dir: bool, matchers: &mut IgnoreFileCache) -> bool {
+        let mut answers: [Option<bool>; 2] = [None, None];
         for dir in path.ancestors().skip(1) {
-            let matcher = matchers
-                .entry(dir.to_path_buf())
-                .or_insert_with(|| dir_ignore_files(dir));
-            match matcher.as_ref().map(|m| m.matched(path, is_dir)) {
-                Some(ignore::Match::Ignore(_)) => return true,
-                Some(ignore::Match::Whitelist(_)) => return false,
-                _ => {}
+            if !matchers.contains_key(dir) {
+                let files = [".elxignore", ".ignore"].map(|name| ignore_file(dir, name));
+                matchers.insert(dir.to_path_buf(), files);
+            }
+            let Some(files) = matchers.get(dir) else {
+                break;
+            };
+            for (answer, file) in answers.iter_mut().zip(files.iter()) {
+                if answer.is_none() {
+                    *answer = match file.as_ref().map(|m| m.matched(path, is_dir)) {
+                        Some(ignore::Match::Ignore(_)) => Some(true),
+                        Some(ignore::Match::Whitelist(_)) => Some(false),
+                        _ => None,
+                    };
+                }
+            }
+            if answers[0].is_some() {
+                break;
             }
         }
-        false
+        answers[0].or(answers[1]).unwrap_or(false)
     }
 
     fn count_hidden(
@@ -326,7 +334,7 @@ impl Shared {
         dir: &Path,
         shown: &HashSet<OsString>,
         cache: &mut HashMap<PathBuf, DirCtx>,
-        matchers: &mut HashMap<PathBuf, Option<Gitignore>>,
+        matchers: &mut IgnoreFileCache,
     ) -> HiddenCounts {
         let mut hidden = HiddenCounts::default();
         let Ok(read) = std::fs::read_dir(dir) else {
@@ -347,12 +355,12 @@ impl Shared {
                 hidden.cli_pattern += 1;
                 continue;
             }
-            let abs = self.abs_root.join(self.rel(&entry_path));
+            let canon = self.canon_root.join(self.rel(&entry_path));
             let reasons = [
                 !self.show_hidden && name.as_encoded_bytes().starts_with(b"."),
                 self.hide_git_ignored && Self::status(&ctx, &name) == Some(GitStatus::Ignored),
                 self.ignore.matched(&entry_path, is_dir).is_ignore(),
-                self.ignore_files && self.hidden_by_ignore_files(&abs, is_dir, matchers),
+                self.ignore_files && Self::hidden_by_ignore_files(&canon, is_dir, matchers),
             ];
             let counters = [
                 &mut hidden.dotfiles,
@@ -505,17 +513,17 @@ fn attach(
     list
 }
 
-/// A directory's own `.ignore` and `.elxignore` rules (later lines win, so `.elxignore` wins).
-fn dir_ignore_files(dir: &Path) -> Option<Gitignore> {
-    let mut builder = GitignoreBuilder::new(dir);
-    let mut any = false;
-    for name in [".ignore", ".elxignore"] {
-        let file = dir.join(name);
-        if file.is_file() {
-            any |= builder.add(file).is_none();
-        }
+/// Per directory: its `.elxignore` and `.ignore` rules, if it has them.
+type IgnoreFileCache = HashMap<PathBuf, [Option<Gitignore>; 2]>;
+
+fn ignore_file(dir: &Path, name: &str) -> Option<Gitignore> {
+    let file = dir.join(name);
+    if !file.is_file() {
+        return None;
     }
-    any.then(|| builder.build().ok()).flatten()
+    let mut builder = GitignoreBuilder::new(dir);
+    builder.add(file);
+    builder.build().ok()
 }
 
 /// One `read_dir` per walked directory, spread over a few threads like the walk itself.
@@ -663,5 +671,34 @@ mod tests {
         );
         assert_eq!(all.dotfiles, 0);
         assert_eq!(all.gitignored, 1);
+    }
+
+    #[test]
+    fn ignore_file_reasons_follow_the_walk_rules() {
+        let root = std::env::temp_dir().join(format!("elx-walker-ignore-{}", std::process::id()));
+        for (file, content) in [
+            // A parent's .elxignore beats a nearer .ignore negation, as in the ignore crate.
+            ("t1/.elxignore", "foo\n"),
+            ("t1/c/.ignore", "!foo\n"),
+            ("t1/c/foo", ""),
+            ("t1/c/vis", ""),
+            // A symlinked root: the parents of its target hold the rules, not the link's.
+            ("t2/realparent/.ignore", "bar\n"),
+            ("t2/realparent/real/bar", ""),
+            ("t2/realparent/real/vis", ""),
+            ("t2/other/.ignore", "vis\n"),
+        ] {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        std::os::unix::fs::symlink("../realparent/real", root.join("t2/other/link")).unwrap();
+
+        let t1 = walk(&root.join("t1/c"), GitIgnoreMode::Show, true);
+        let t2 = walk(&root.join("t2/other/link"), GitIgnoreMode::Show, true);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(t1.ignore_files, 1, "{t1:?}");
+        assert_eq!(t2.ignore_files, 1, "{t2:?}");
+        assert_eq!(t2.total(), 1, "{t2:?}");
     }
 }
