@@ -39,7 +39,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@1.88
+      # The version goes in `toolchain`, not in the ref: Dependabot would bump `@1.88` as if it
+      # were a release of the action.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.88"
 
       - uses: Swatinem/rust-cache@v2
 
