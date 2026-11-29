@@ -180,7 +180,7 @@ directory → symlink → executable (any x bit) → other file.
 
 `[long]` is also a mode section: it accepts every mode key below and applies them with `-l`.
 
-`[theme]`: `file` and `[theme.colors]`, see section 4.5.
+`[theme]`: `file`, `[theme.colors]` and `[theme.icons]`, see section 4.5.
 
 `[filter.NAME]`: a named filter profile for `--filter NAME`, with `only` and `ignore` (lists of
 patterns, default empty). No profiles are defined by default. Profiles come from the config, so
@@ -222,8 +222,8 @@ A value containing `/` or ending in `.toml` is a path (`~/` is expanded; relativ
 relative to the config directory in `file`, to the working directory in `--theme`); any other
 value is a name, `themes/NAME.toml` in the config directory.
 
-A theme file holds the `[theme]` tables without the `theme.` prefix: `[colors]` and
-`[colors.extensions]`. `--print-theme` prints the theme in effect in this form, so its output is
+A theme file holds the `[theme]` tables without the `theme.` prefix: `[colors]`,
+`[colors.extensions]`, `[icons]`, `[icons.names]`, `[icons.extensions]` and `[icons.dirs]`. `--print-theme` prints the theme in effect in this form, so its output is
 a complete theme file.
 
 Problems are handled like config problems (section 4.1): an unknown role (with a "did you mean"
@@ -259,6 +259,16 @@ white, `collapsed` brightblack, `summary` brightblack.
 The compound extension (the last two segments, `tar.gz` for `backup.2024.tar.gz`) is tried
 before the last one (`gz`); a leading dot does not start an extension (`.bashrc` has none).
 Directories, links and executables keep their role (`build.sh` with an x bit is `executable`).
+
+**Icons** (`[icons]`): the kind keys `dir`, `file`, `executable`, `symlink`, `symlink_dir`,
+`broken_symlink`, `pipe`, `socket`, `device` replace the built-in icon of that kind;
+`[icons.names]` (exact file name), `[icons.extensions]` (`rs`, `tar.gz`) and `[icons.dirs]`
+(directory name) add to the built-in tables, keys case-insensitive. At each step of the lookup
+(section 6.4) the theme's table is checked before the built-in one, so an extension set in the
+theme does not beat a built-in exact name (`Cargo.toml` keeps its icon when `toml` is set).
+Values are non-empty strings: the glyph itself or a TOML escape, `"\uf115"` (4 hex digits) or
+`"\U000f0338"` (8, needed for codes above FFFF such as the Material Design range). Icons are
+drawn in the name's style. `--print-theme` writes them escaped, so the file reads without a Nerd Font.
 
 ## 5. Filtering
 

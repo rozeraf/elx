@@ -87,7 +87,7 @@ fn run() -> Result<()> {
         print!(
             "# The theme in effect: {}. Save it as ~/.config/elx/theme.toml to edit it.\n{}",
             theme.source,
-            theme.colors.to_toml()
+            theme.to_toml()
         );
         return Ok(());
     }

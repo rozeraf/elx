@@ -91,6 +91,25 @@ fn theme_layers_and_flags() {
 }
 
 #[test]
+fn theme_icons_override_the_builtin_tables() {
+    let dir = ConfigDir::new("icons");
+    std::fs::write(dir.0.join("listing/main.rs"), "").unwrap();
+    dir.write(
+        "theme.toml",
+        "[icons]\ndir = \"D\"\n[icons.extensions]\nrs = \"R\"\n",
+    );
+    dir.write("config.toml", "[theme.icons.dirs]\nsub = \"S\"\n");
+    let output = Command::new(env!("CARGO_BIN_EXE_elx"))
+        .env("XDG_CONFIG_HOME", &dir.0)
+        .args(["--no-color", "--icons=always", "-1"])
+        .arg(dir.0.join("listing"))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(stdout, "S sub\nR main.rs\n");
+}
+
+#[test]
 fn missing_themes() {
     let dir = ConfigDir::new("missing");
     dir.write("themes/mono.toml", "");

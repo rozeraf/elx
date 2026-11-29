@@ -1,5 +1,9 @@
 use super::Kind;
+use super::colors::closest;
+use crate::config::ThemeIcons;
 use crate::fs::entry::Entry;
+use figment::value::Value;
+use std::collections::HashMap;
 
 /// Icons by entry type, in `Kind` order: links and special files always get theirs; directories
 /// and files fall back to them when no name or extension matched.
@@ -338,33 +342,169 @@ fn find(table: &'static [(&str, &str)], key: &str) -> Option<&'static str> {
         .map(|i| table[i].1)
 }
 
-pub struct IconManager;
+/// Built-in tables plus overrides from the theme, which are looked up first at each step.
+pub struct IconManager {
+    kinds: Vec<String>,
+    names: HashMap<String, String>,
+    extensions: HashMap<String, String>,
+    dirs: HashMap<String, String>,
+}
 
 impl IconManager {
     pub fn new() -> Self {
-        Self
+        Self {
+            kinds: TYPES
+                .iter()
+                .map(|(_, _, glyph)| glyph.to_string())
+                .collect(),
+            names: HashMap::new(),
+            extensions: HashMap::new(),
+            dirs: HashMap::new(),
+        }
     }
 
-    /// Links and special files by type; then a directory by name; a file by exact name, compound
-    /// extension, last extension; then the type icon.
+    /// Applies `[icons]` from a config or theme file; `prefix` names the table in messages.
+    pub fn apply(&mut self, icons: &ThemeIcons, prefix: &str, problems: &mut Vec<String>) {
+        for (key, value) in &icons.kinds {
+            let Some(index) = TYPES.iter().position(|(_, k, _)| k == key) else {
+                let hint = closest(key, TYPES.iter().map(|(_, k, _)| *k))
+                    .map(|k| format!(" (did you mean `{k}`?)"))
+                    .unwrap_or_default();
+                problems.push(format!("unknown key `{prefix}.{key}` ignored{hint}"));
+                continue;
+            };
+            if let Some(glyph) = glyph(&format!("{prefix}.{key}"), value, problems) {
+                self.kinds[index] = glyph;
+            }
+        }
+        for (table, source, map) in [
+            ("names", &icons.names, &mut self.names),
+            ("extensions", &icons.extensions, &mut self.extensions),
+            ("dirs", &icons.dirs, &mut self.dirs),
+        ] {
+            for (key, value) in source {
+                if let Some(glyph) = glyph(&format!("{prefix}.{table}.{key}"), value, problems) {
+                    let key = if table == "extensions" {
+                        key.trim_start_matches('.')
+                    } else {
+                        key
+                    };
+                    map.insert(key.to_lowercase(), glyph);
+                }
+            }
+        }
+    }
+
+    /// Links and special files by kind; then a directory by name; a file by exact name, compound
+    /// extension, last extension; then the kind's icon.
     pub fn get_icon(&self, entry: &Entry) -> &str {
         let kind = super::kind(entry);
+        let fallback = self.kinds[kind as usize].as_str();
         if !matches!(kind, Kind::Dir | Kind::File | Kind::Executable) {
-            return TYPES[kind as usize].2;
+            return fallback;
         }
         let name = entry.name.to_lowercase();
         let found = if kind == Kind::Dir {
-            find(DIRS, &name)
+            lookup(&self.dirs, DIRS, &name)
         } else {
             let (compound, last) = super::extensions(&name);
-            find(NAMES, &name).or_else(|| {
+            lookup(&self.names, NAMES, &name).or_else(|| {
                 [compound, last]
                     .into_iter()
                     .flatten()
-                    .find_map(|e| find(EXTENSIONS, e))
+                    .find_map(|e| lookup(&self.extensions, EXTENSIONS, e))
             })
         };
-        found.unwrap_or(TYPES[kind as usize].2)
+        found.unwrap_or(fallback)
+    }
+
+    /// The kind icons and the overrides, as the `[icons]` tables of a theme file.
+    pub fn to_toml(&self) -> String {
+        let mut out = String::from("[icons]\n");
+        for ((_, key, _), glyph) in TYPES.iter().zip(&self.kinds) {
+            out.push_str(&format!("{key} = {}\n", toml_string(glyph)));
+        }
+        for (table, map) in [
+            ("names", &self.names),
+            ("extensions", &self.extensions),
+            ("dirs", &self.dirs),
+        ] {
+            out.push_str(&format!("\n[icons.{table}]\n"));
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            for key in keys {
+                out.push_str(&format!(
+                    "{} = {}\n",
+                    toml_string(key),
+                    toml_string(&map[key])
+                ));
+            }
+        }
+        out
+    }
+}
+
+fn lookup<'a>(
+    own: &'a HashMap<String, String>,
+    builtin: &'static [(&str, &str)],
+    key: &str,
+) -> Option<&'a str> {
+    own.get(key)
+        .map(String::as_str)
+        .or_else(|| find(builtin, key))
+}
+
+/// The `[theme.icons]` part of the `--init-config` template.
+pub fn template_section() -> String {
+    let mut out = String::from(
+        r#"
+# Icons (Nerd Fonts v3), drawn in the name's color. TOML escapes are "\uXXXX" (4 hex digits)
+# or "\UXXXXXXXX" (8, for codes above FFFF such as the Material Design range f0001...); the
+# glyph itself can be pasted too. Keys here are looked up before the built-in tables.
+[theme.icons]
+"#,
+    );
+    for (_, key, glyph) in TYPES {
+        out.push_str(&format!("# {key} = {}\n", toml_string(glyph)));
+    }
+    out.push_str(
+        r#"
+# By exact file name, by extension ("rs", or "tar.gz" for the last two), by directory name.
+# Case-insensitive.
+[theme.icons.names]
+# justfile = "\ue779"
+[theme.icons.extensions]
+# nix = "\uf313"
+[theme.icons.dirs]
+# ".git" = "\ue5fb"
+"#,
+    );
+    out
+}
+
+/// A TOML basic string; non-ASCII characters are escaped so the file reads without a Nerd Font.
+fn toml_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            ' '..='~' => out.push(c),
+            c if u32::from(c) <= 0xffff => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => out.push_str(&format!("\\U{:08x}", u32::from(c))),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn glyph(key: &str, value: &Value, problems: &mut Vec<String>) -> Option<String> {
+    match value {
+        Value::String(_, text) if !text.is_empty() => Some(text.clone()),
+        _ => {
+            problems.push(format!("`{key}`: expected a non-empty string; key ignored"));
+            None
+        }
     }
 }
 
@@ -407,7 +547,57 @@ fn contains_nerd_font(dir: &std::path::Path, depth: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{DIRS, EXTENSIONS, NAMES, TYPES};
+    use super::{DIRS, EXTENSIONS, IconManager, NAMES, TYPES};
+
+    #[test]
+    fn overrides_come_first_at_each_step() {
+        use figment::providers::{Format, Toml};
+        let file: crate::config::ThemeFile = figment::Figment::from(Toml::string(
+            "[icons]\ndir = \"D\"\npipee = \"x\"\nfile = \"\"\n[icons.names]\nJustfile = \"J\"\n[icons.extensions]\n\".RS\" = \"R\"\ntoml = \"T\"\n[icons.dirs]\nsrc = \"S\"\n",
+        ))
+        .extract()
+        .unwrap();
+        let mut icons = IconManager::new();
+        let mut problems = Vec::new();
+        icons.apply(&file.icons, "icons", &mut problems);
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(
+            problems.iter().any(|p| p.contains("did you mean `pipe`")),
+            "{problems:?}"
+        );
+        let dir = std::env::temp_dir().join(format!("elx-icon-overrides-{}", std::process::id()));
+        for sub in ["src", "other"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        for name in ["justfile", "main.rs", "Cargo.toml", "x.toml"] {
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        let icon = |name: &str| {
+            let entry = crate::fs::entry::Entry::from_path(dir.join(name)).unwrap();
+            icons.get_icon(&entry).to_string()
+        };
+        assert_eq!(icon("src"), "S");
+        assert_eq!(icon("other"), "D");
+        assert_eq!(icon("justfile"), "J");
+        assert_eq!(icon("main.rs"), "R");
+        assert_eq!(icon("x.toml"), "T");
+        assert_ne!(
+            icon("Cargo.toml"),
+            "T",
+            "a built-in name beats an extension override"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+        let printed = icons.to_toml();
+        assert!(
+            printed.contains("dir = \"D\"\n") && printed.contains("\"justfile\" = \"J\"\n"),
+            "{printed}"
+        );
+        let symlink = u32::from(TYPES[3].2.chars().next().unwrap());
+        assert!(
+            printed.contains(&format!("symlink = \"\\u{symlink:04x}\"")),
+            "{printed}"
+        );
+    }
 
     #[test]
     fn tables_are_sorted_unique_lowercase_private_use_glyphs() {

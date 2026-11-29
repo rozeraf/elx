@@ -43,9 +43,7 @@ impl Theme {
             if !path.is_file() {
                 return Err(not_found(flag, &path, &config_dir));
             }
-            theme
-                .colors
-                .apply(&config.colors, "theme.colors", &mut problems);
+            theme.apply_config(config, &mut problems);
             theme.apply_file(&path, &mut problems);
             theme.source = format!("{} (--theme)", path.display());
         } else {
@@ -70,9 +68,7 @@ impl Theme {
                 theme.apply_file(&path, &mut problems);
                 theme.source = format!("{} ({how})", path.display());
             }
-            theme
-                .colors
-                .apply(&config.colors, "theme.colors", &mut problems);
+            theme.apply_config(config, &mut problems);
         }
         for problem in problems {
             eprintln!("elx: config: {problem}");
@@ -100,6 +96,17 @@ impl Theme {
                 .map(|p| format!("{}: {p}", path.display())),
         );
         self.colors.apply(&file.colors, "colors", problems);
+        self.icons.apply(&file.icons, "icons", problems);
+    }
+
+    fn apply_config(&mut self, config: &ThemeConfig, problems: &mut Vec<String>) {
+        self.colors.apply(&config.colors, "theme.colors", problems);
+        self.icons.apply(&config.icons, "theme.icons", problems);
+    }
+
+    /// The whole theme as a theme file.
+    pub fn to_toml(&self) -> String {
+        format!("{}\n{}", self.colors.to_toml(), self.icons.to_toml())
     }
 }
 

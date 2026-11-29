@@ -258,7 +258,7 @@ fn parse_value(
 }
 
 /// The candidate within two edits of `key`, for "did you mean" hints.
-fn closest<'a>(key: &str, candidates: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+pub(crate) fn closest<'a>(key: &str, candidates: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     candidates
         .map(|c| (edit_distance(key, c), c))
         .filter(|(d, _)| *d <= 2)

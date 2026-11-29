@@ -46,6 +46,7 @@ filtering via `ignore`, layered config via `figment`.
 - `src/fs/walker.rs`: one parallel `WalkBuilder` (`build_parallel`) over the whole tree; threads send entries over a channel and the tree is rebuilt from their parents (order is restored later by sorting, or by `read_dir` order for `--sort none`). Git context (status map, "inside ignored dir", nested repos) is cached per directory per thread. `ignore` patterns go through `filter_entry`, `collapse` and gitignore-hiding through `WalkState::Skip`; none apply to the listed root. Hidden-entry counting is a separate multi-threaded `read_dir` pass.
 - `src/sort.rs`: all sorting. The walker does not sort.
 - `src/git.rs`: status map keyed by canonical absolute path.
+- `src/theme/`: `colors.rs` (`Role` + `ROLES`: the one table behind built-in styles, config keys and the template), `style.rs` (git color syntax), `icons.rs` (sorted built-in tables, Nerd Fonts v3; glyph names can be checked against an installed Nerd Font's `post` table), `mod.rs` (`Kind`, theme file layering).
 
 ## Gotchas
 - Config structs use `#[serde(deny_unknown_fields)]`. A removed or renamed field breaks existing user configs

@@ -150,6 +150,8 @@ pub struct ThemeConfig {
     pub file: Option<String>,
     #[serde(default)]
     pub colors: ThemeColors,
+    #[serde(default)]
+    pub icons: ThemeIcons,
 }
 
 #[derive(Deserialize, Serialize, Debug, Default, Clone)]
@@ -157,6 +159,21 @@ pub struct ThemeConfig {
 pub struct ThemeFile {
     #[serde(default)]
     pub colors: ThemeColors,
+    #[serde(default)]
+    pub icons: ThemeIcons,
+}
+
+/// Checked by the theme like `ThemeColors`; the flattened keys are entry kinds.
+#[derive(Deserialize, Serialize, Debug, Default, Clone)]
+pub struct ThemeIcons {
+    #[serde(default)]
+    pub names: BTreeMap<String, Value>,
+    #[serde(default)]
+    pub extensions: BTreeMap<String, Value>,
+    #[serde(default)]
+    pub dirs: BTreeMap<String, Value>,
+    #[serde(flatten)]
+    pub kinds: BTreeMap<String, Value>,
 }
 
 /// Values stay untyped: the theme checks each key itself, so a typo or a bad style drops only
@@ -552,7 +569,11 @@ impl Config {
     }
 
     pub fn get_default_config_template() -> String {
-        format!("{TEMPLATE}{}", crate::theme::colors::template_section())
+        format!(
+            "{TEMPLATE}{}{}",
+            crate::theme::colors::template_section(),
+            crate::theme::icons::template_section()
+        )
     }
 }
 

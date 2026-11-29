@@ -116,7 +116,7 @@ Environment variables work too: `ELX_ICONS=never`, `ELX_LONG__HEADERS=false`.
 A typo or an option from a newer version does not throw your config away: elx reports the
 offending key on stderr, ignores just that key and applies the rest.
 
-Colors are themeable: `[theme.colors]` in the config, or a theme file (`~/.config/elx/theme.toml`,
+Colors and icons are themeable: `[theme.colors]`/`[theme.icons]` in the config, or a theme file (`~/.config/elx/theme.toml`,
 or `--theme NAME` from `~/.config/elx/themes/`); `elx --print-theme` prints a complete one to
 start from.
 
