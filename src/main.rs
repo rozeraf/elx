@@ -221,10 +221,10 @@ fn run() -> Result<()> {
         }
     }
 
-    // ls -R names every directory, the first one included.
     // One write per line through the default line-buffered stdout costs a syscall per entry.
     let stdout = std::io::stdout();
     let mut out = std::io::BufWriter::new(stdout.lock());
+    // ls -R names every directory, the first one included.
     let with_headers = args.paths.len() > 1 || args.recursive;
     if !files.is_empty() {
         add_file_statuses(&mut files);

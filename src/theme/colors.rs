@@ -204,11 +204,12 @@ impl Palette {
 pub fn template_section() -> String {
     let mut out = String::from(
         r#"
-# Colors (and later icons). ~/.config/elx/theme.toml is used when it exists; "file" picks
+# Colors and icons. ~/.config/elx/theme.toml is used when it exists; "file" picks
 # another theme file: a path (relative to this directory) or a name from
 # ~/.config/elx/themes/. --theme NAME|PATH wins over all of this, --no-theme uses the
 # built-in theme. A theme file holds the same tables without the "theme." prefix
-# ([colors], [colors.extensions]); `elx --print-theme` prints the theme in effect that way.
+# ([colors], [colors.extensions], [icons], [icons.names], ...); `elx --print-theme` prints
+# the theme in effect that way.
 # Keys set here apply on top of the theme file.
 #
 # Styles use git's color syntax: up to two colors (foreground, then background) out of

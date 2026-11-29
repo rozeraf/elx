@@ -68,6 +68,7 @@ pub fn wrap_hyperlink(uri: &str, text: &str) -> String {
 }
 
 pub fn file_uri(path: &Path) -> String {
+    use std::fmt::Write;
     use std::os::unix::ffi::OsStrExt;
     let bytes = path.as_os_str().as_bytes();
 
@@ -77,7 +78,9 @@ pub fn file_uri(path: &Path) -> String {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
                 uri.push(*byte as char);
             }
-            _ => uri.push_str(&format!("%{byte:02X}")),
+            _ => {
+                let _ = write!(uri, "%{byte:02X}");
+            }
         }
     }
     uri
@@ -156,6 +159,8 @@ pub struct ColumnFormatter<'a> {
     pub options: &'a DisplayOptions,
     /// passwd/group lookups are slow (NSS, maybe LDAP) and repeat for every file.
     users: UsersCache,
+    /// One "now" per run: dates near the six-month cutoff do not flip between lines.
+    now: DateTime<Local>,
 }
 
 impl<'a> ColumnFormatter<'a> {
@@ -164,6 +169,7 @@ impl<'a> ColumnFormatter<'a> {
             theme,
             options,
             users: UsersCache::new(),
+            now: Local::now(),
         }
     }
 
@@ -270,11 +276,9 @@ impl<'a> ColumnFormatter<'a> {
                 Cell { content, width }
             }
             Column::Date => {
-                let modified: DateTime<Local> = metadata
-                    .modified()
-                    .map(|t| t.into())
-                    .unwrap_or_else(|_| Local::now());
-                let date_str = format_date(modified, Local::now());
+                let modified: DateTime<Local> =
+                    metadata.modified().map(|t| t.into()).unwrap_or(self.now);
+                let date_str = format_date(modified, self.now);
                 let width = date_str.len();
                 let content = if !self.options.color {
                     date_str

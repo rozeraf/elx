@@ -191,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn test_single_file() {
+    fn single_file() {
         let options = GridOptions {
             terminal_width: 80,
             entries: vec![GridEntry {
@@ -204,7 +204,7 @@ mod tests {
     }
 
     #[test]
-    fn test_all_in_one_line() {
+    fn all_in_one_line() {
         let entries = vec![
             GridEntry {
                 display_name: "f1".to_string(),
@@ -229,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn test_variable_widths() {
+    fn variable_widths() {
         let entries = vec![
             GridEntry {
                 display_name: "long_name".to_string(),
@@ -262,7 +262,7 @@ mod tests {
     }
 
     #[test]
-    fn test_odd_number_variable() {
+    fn odd_number_variable() {
         let entries = vec![
             GridEntry {
                 display_name: "a".to_string(),
@@ -298,7 +298,7 @@ mod tests {
     }
 
     #[test]
-    fn test_one_per_line() {
+    fn one_per_line_output() {
         let entries = vec![
             GridEntry {
                 display_name: "a".to_string(),

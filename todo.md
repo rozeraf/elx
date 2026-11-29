@@ -3,20 +3,6 @@
 Done items are removed; the history is in `git log` and `CHANGELOG.md`.
 One commit per item (two small related ones may share).
 
-## Before 0.4.0 (pre-release audit)
-
-In this order; every fix with a regression test where it makes sense.
-
-### Security
-
-### Bugs
-
-### Tests
-
-### Docs and comments
-- [ ] Comments: config.rs "ties keep filesystem order" (wrong), template "Colors (and later icons)", template `[all] (-a)` (also `-A`/`-u`), misplaced main.rs "ls -R names every directory"; missing *why* at size.rs empty-parent filter and walker.rs `.git` exists check.
-- [ ] Small code cleanups: `SortOptions` duplicates `SortConfig`; `Local::now()` per date cell; `format!` per byte in `file_uri`; `use clap::Parser` after a function; grid tests named `test_*`.
-
 ## Later
 
 ### Features

@@ -87,7 +87,7 @@ pub struct SortConfig {
     #[serde(default)]
     pub by: SortKey,
 
-    /// Without a secondary key, ties keep filesystem order.
+    /// Without a secondary key, ties fall back to the exact name (then the raw bytes).
     #[serde(default)]
     pub secondary_by: Option<SortKey>,
 
@@ -752,7 +752,8 @@ dotfiles_first = false
 # ignore = ["target/"]
 
 # Per-mode overrides: keys set here replace the values above while the mode is active.
-# Applied in order: [long] (-l), [all] (-a), [tree] (-T), [when_not_tty] (output is not a terminal),
+# Applied in order: [long] (-l), [all] (-a, -A, -u), [tree] (-T, -L), [when_not_tty] (output is not
+# a terminal),
 # then CLI flags.
 # Supported keys: icons, color, classify, git_ignore, ignore, collapse, one_per_line, group_dirs,
 # depth, plus the [hyperlinks] and [sort] keys as subtables ([tree.sort], [long.hyperlinks]).

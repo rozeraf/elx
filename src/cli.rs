@@ -1,11 +1,11 @@
 use crate::config::{GitIgnoreMode, SortKey, When};
+use clap::Parser;
 use std::time::{Duration, SystemTime};
 
 /// `--x[=WHEN]` and `--no-x` override each other; the later one is the one that is set.
 fn when(flag: Option<When>, no: bool) -> Option<When> {
     if no { Some(When::Never) } else { flag }
 }
-use clap::Parser;
 
 #[derive(Parser, Debug)]
 // -h is not help: `ls -lh` muscle memory must keep working through an alias.

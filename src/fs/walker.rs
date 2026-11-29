@@ -257,7 +257,8 @@ impl Shared {
                 descended = true;
                 // A nested repository (or submodule) has its own .gitignore and status, which the
                 // outer repository's git status does not look into. Registered before its
-                // children are read, which happens only after this callback returns.
+                // children are read, which happens only after this callback returns. The
+                // `.git` check is one stat per directory; only real repositories pay for discovery.
                 if path.join(".git").exists()
                     && let Some(repo) = find_repo(&entry.abs_path)
                 {
