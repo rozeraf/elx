@@ -10,8 +10,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Security
 
 ### Bugs
-- [ ] Entries whose metadata cannot be read are dropped (`drw-` directory): list them with unknown metadata, like `ls` (`?????????`).
-- [ ] Devices show `0 B`: show `major, minor` from `st_rdev`.
 - [ ] `[long] columns = []` prints blank lines.
 - [ ] `--init-config` follows a dangling `config.toml` symlink and its errors name no path: `create_new` + context.
 - [ ] Trailing blanks in the `-lT` header.
@@ -52,6 +50,8 @@ In this order; every fix with a regression test where it makes sense.
 - [ ] Hidden-entries footer may blame the wrong reason (`.elxignore` + gitignored counted under `-G`; anything unexplained under `-u`).
 - [ ] `--print-theme` writes style texts unescaped (use `toml_string`).
 - [ ] Document that sorting is by code point (no locale collation, e.g. tr_TR).
+
+- [ ] Entries whose metadata cannot be read (a `drw-` directory) are dropped; `ls` lists them as `?????????`. Needs `Entry.metadata` to become optional across columns, sorting, icons and filters: discuss first (architecture).
 
 ### Code and build
 - [ ] Font-directory scan for `icons = "auto"` runs on every tty invocation: unbounded with many fonts.

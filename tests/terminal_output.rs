@@ -100,6 +100,19 @@ fn names_that_are_not_utf8_show_their_bytes() {
 }
 
 #[test]
+fn devices_show_major_and_minor_numbers() {
+    let fixture = Fixture::new();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_elx"));
+    let output = command
+        .env("XDG_CONFIG_HOME", fixture.0.join("config"))
+        .args(["-l", "--no-icons", "--no-color", "/dev/null"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains(" 1, 3 "), "{stdout}");
+}
+
+#[test]
 fn error_messages_escape_paths() {
     use std::os::unix::fs::PermissionsExt;
     let fixture = Fixture::new();

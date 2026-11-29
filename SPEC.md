@@ -397,7 +397,7 @@ left-aligned.
 | `permissions` | `symbolic`: `drwxr-xr-x` with type letter `d - l p s c b`, `s/S` for setuid/setgid, `t/T` for sticky. Colors: type blue (dir), grey (file), cyan (other); `r` yellow, `w` red, `x` green, `s/S` magenta, `t/T` cyan. `octal`: `0755` (4 digits including special bits). `both`: symbolic then octal. `none`: empty. |
 | `links` | Hard link count. |
 | `owner`, `group` | Name, or numeric id when unknown. Yellow. |
-| `size` | Bytes `n B` below 1024, otherwise one decimal with `K M G T` (1024-based); exact bytes with `--bytes`. Directories: their own size, or the subtree total with `--total-size`. Green. |
+| `size` | Devices: `major, minor`. Otherwise bytes `n B` below 1024, otherwise one decimal with `K M G T` (1024-based); exact bytes with `--bytes`. Directories: their own size, or the subtree total with `--total-size`. Green. |
 | `date` | Modification time, local: `%b %d %H:%M` (e.g. `Nov 28 20:42`), or `%b %d  %Y` (e.g. `Mar 14  2019`) when older than six months or in the future, like `ls`. Cyan. |
 | `name` | Icon, colored name, classify suffix, ` -> target` for symlinks (target cyan, not resolved). |
 

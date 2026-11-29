@@ -250,7 +250,13 @@ impl<'a> ColumnFormatter<'a> {
                 Cell { content, width }
             }
             Column::Size => {
-                let size_text = if self.options.bytes {
+                use std::os::unix::fs::FileTypeExt;
+                let file_type = metadata.file_type();
+                let size_text = if file_type.is_block_device() || file_type.is_char_device() {
+                    // Like ls: a device has no size, its numbers say which one it is.
+                    let rdev = metadata.rdev();
+                    format!("{}, {}", libc::major(rdev), libc::minor(rdev))
+                } else if self.options.bytes {
                     entry.size().to_string()
                 } else {
                     format_size(entry.size())
