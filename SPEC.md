@@ -238,11 +238,14 @@ background) and any number of attributes. Colors: `normal` (leaves that color un
 `cyan`, `white`, the same with a `bright` prefix (`brightblue`), `0`–`255` (256-color palette)
 and `#rrggbb`. Attributes: `bold`, `dim`, `italic`, `ul`/`underline`, `blink`, `reverse`,
 `strike`; `no-` (or `no`) before one turns it off. Words are case-insensitive. A style replaces
-the built-in style of its role as a whole: `dir = "bold"` is bold without blue.
+the built-in style of its role as a whole: `dir = "bold"` is bold without blue. The exception is
+`name_ignored`, which is laid over the name's style: colors it sets replace the name's, its
+attributes are added, and `no-` attributes remove theirs (`name_ignored = "no-bold brightblack"`
+gives the pre-theme look of grey, non-bold names).
 
 **Roles** (`[colors]` keys) and built-in styles: `file` normal, `dir` bold brightblue,
 `symlink` brightcyan, `executable` bold brightgreen, `symlink_target` brightcyan,
-`name_ignored` brightblack (gitignored names in `dim` mode), `size` brightgreen, `date`
+`name_ignored` dim (gitignored names in `dim` mode; laid over the name style, see below), `size` brightgreen, `date`
 brightcyan, `owner`/`group` brightyellow, `header` ul, `perm_type_dir` brightblue,
 `perm_type_file` white, `perm_type_other` brightcyan, `perm_read` brightyellow, `perm_write`
 brightred, `perm_exec` brightgreen, `perm_setuid` (`s`) brightmagenta, `perm_setuid_noexec`
@@ -281,7 +284,9 @@ After the walk, the post-filters `--changed`, `--only`, `-D`, `--files-only`, `-
 ### 5.2 `git_ignore` modes
 
 - `hide`: gitignored entries are not listed.
-- `dim`: listed, name in dark grey (only when colors are on; otherwise they look normal).
+- `dim`: listed, name dimmed (only when colors are on; otherwise they look normal): the
+  `name_ignored` style (section 4.5) is laid over the name's own style, so an ignored directory
+  stays recognizably a directory.
 - `show`: listed normally.
 
 In `dim`/`show`, the long view git column shows `!` for them.
@@ -391,7 +396,7 @@ left-aligned.
   escaped (`\n`, `\u{1b}`, ...), and `\` becomes `\\`, so names cannot inject terminal
   sequences and escaped output is unambiguous.
 - Name colors: directory bold blue, symlink cyan, executable bold green, other files in the terminal's default color.
-  Gitignored in `dim` mode: dark grey.
+  Gitignored in `dim` mode: the name style with `dim` added.
 - Hyperlinks: `file://` URI of the absolute path (symlinks are not resolved), percent-encoded
   except `A-Z a-z 0-9 - . _ ~ /`.
 - Icons: a small built-in table by file name and extension, with default file/directory icons.

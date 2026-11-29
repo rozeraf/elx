@@ -49,7 +49,7 @@ pub const ROLES: &[(Role, &str, &str)] = &[
     (Role::Symlink, "symlink", "brightcyan"),
     (Role::Executable, "executable", "bold brightgreen"),
     (Role::SymlinkTarget, "symlink_target", "brightcyan"),
-    (Role::NameIgnored, "name_ignored", "brightblack"),
+    (Role::NameIgnored, "name_ignored", "dim"),
     (Role::Size, "size", "brightgreen"),
     (Role::Date, "date", "brightcyan"),
     (Role::Owner, "owner", "brightyellow"),
@@ -194,7 +194,9 @@ pub fn template_section() -> String {
 # Styles use git's color syntax: up to two colors (foreground, then background) out of
 # normal, default, black, red, green, yellow, blue, magenta, cyan, white, their bright forms
 # (brightblue), 0-255 or #rrggbb; plus bold, dim, italic, ul, blink, reverse, strike
-# (no-bold etc. turn one off). A style replaces the built-in one as a whole.
+# (no-bold etc. turn one off). A style replaces the built-in one as a whole, except
+# name_ignored (gitignored names in the "dim" git_ignore mode), laid over the name's style:
+# its colors replace, its attributes add, no-bold removes bold.
 [theme]
 # file = "theme.toml"
 

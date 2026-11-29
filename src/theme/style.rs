@@ -28,6 +28,37 @@ pub fn parse_style(text: &str) -> Result<ContentStyle, String> {
     Ok(style)
 }
 
+/// `top` laid over `base`: colors `top` sets replace those of `base`, its attributes are added,
+/// and its `no-` attributes remove the ones they turn off (`no-bold` drops bold from `base`).
+pub fn overlay(base: ContentStyle, top: ContentStyle) -> ContentStyle {
+    const OFF: [(Attribute, &[Attribute]); 6] = [
+        (
+            Attribute::NormalIntensity,
+            &[Attribute::Bold, Attribute::Dim],
+        ),
+        (Attribute::NoItalic, &[Attribute::Italic]),
+        (Attribute::NoUnderline, &[Attribute::Underlined]),
+        (Attribute::NoBlink, &[Attribute::SlowBlink]),
+        (Attribute::NoReverse, &[Attribute::Reverse]),
+        (Attribute::NotCrossedOut, &[Attribute::CrossedOut]),
+    ];
+    let mut style = base;
+    style.foreground_color = top.foreground_color.or(base.foreground_color);
+    style.background_color = top.background_color.or(base.background_color);
+    style.underline_color = top.underline_color.or(base.underline_color);
+    let mut added = top.attributes;
+    for (off, turned_off) in OFF {
+        if added.has(off) {
+            added.unset(off);
+            for attribute in turned_off {
+                style.attributes.unset(*attribute);
+            }
+        }
+    }
+    style.attributes.extend(added);
+    style
+}
+
 /// `None` inside `Some` is `normal`: the word is a color, but sets nothing.
 fn parse_color(word: &str) -> Option<Option<Color>> {
     // crossterm writes named colors as 256-palette indexes 0-15: git's "blue" is index 4,
@@ -131,6 +162,25 @@ mod tests {
                 .attributes
                 .has(Attribute::NormalIntensity)
         );
+    }
+
+    #[test]
+    fn overlay_keeps_unset_parts_of_the_base() {
+        use super::overlay;
+        let base = parse_style("bold brightblue").unwrap();
+        assert_eq!(
+            overlay(base, parse_style("dim").unwrap()),
+            parse_style("bold dim brightblue").unwrap()
+        );
+        assert_eq!(
+            overlay(base, parse_style("red").unwrap()),
+            parse_style("bold red").unwrap()
+        );
+        assert_eq!(
+            overlay(base, parse_style("no-bold").unwrap()),
+            parse_style("brightblue").unwrap()
+        );
+        assert_eq!(overlay(base, parse_style("normal").unwrap()), base);
     }
 
     #[test]

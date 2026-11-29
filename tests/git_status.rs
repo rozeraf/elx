@@ -175,7 +175,7 @@ fn ignored_files_and_collapsed_directories_show_ignored_status() {
 }
 
 #[test]
-fn dim_mode_lists_ignored_entries_greyed_out() {
+fn dim_mode_lists_ignored_entries_dimmed() {
     let repo = Repo::new();
     repo.write("ignored", "ignored\n");
     std::fs::create_dir_all(repo.0.join("config/elx")).unwrap();
@@ -193,8 +193,8 @@ fn dim_mode_lists_ignored_entries_greyed_out() {
             .output()
             .unwrap();
         let stdout = String::from_utf8(output.stdout).unwrap();
-        assert!(stdout.contains("\x1b[38;5;8mignored"), "{view}: {stdout:?}");
-        assert!(!stdout.contains("\x1b[38;5;8mnested"), "{view}: {stdout:?}");
+        assert!(stdout.contains("\x1b[2mignored"), "{view}: {stdout:?}");
+        assert!(!stdout.contains("\x1b[2mnested"), "{view}: {stdout:?}");
     }
 }
 

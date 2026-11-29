@@ -4,7 +4,9 @@ use crate::fs::entry::Entry;
 use crate::git::GitStatus;
 use crate::theme::Theme;
 use crate::theme::colors::{Palette, Role};
+use crate::theme::style::overlay;
 use chrono::{DateTime, Local};
+use crossterm::style::{ContentStyle, StyledContent};
 use serde::{Deserialize, Serialize};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -66,6 +68,16 @@ pub fn file_uri(path: &Path) -> String {
     uri
 }
 
+/// The name's style, with `name_ignored` laid over it for gitignored entries in `dim` mode.
+pub(crate) fn name_style(theme: &Theme, options: &DisplayOptions, entry: &Entry) -> ContentStyle {
+    let style = theme.colors.name_style(&entry.name, &entry.metadata);
+    if options.git_ignore == GitIgnoreMode::Dim && entry.git_status == Some(GitStatus::Ignored) {
+        overlay(style, theme.colors.style(Role::NameIgnored))
+    } else {
+        style
+    }
+}
+
 pub(crate) fn colored_name(
     theme: &Theme,
     options: &DisplayOptions,
@@ -74,13 +86,8 @@ pub(crate) fn colored_name(
 ) -> String {
     if !options.color {
         safe_name.to_string()
-    } else if options.git_ignore == GitIgnoreMode::Dim
-        && entry.git_status == Some(GitStatus::Ignored)
-    {
-        theme.colors.paint(Role::NameIgnored, safe_name).to_string()
     } else {
-        let style = theme.colors.name_style(&entry.name, &entry.metadata);
-        crossterm::style::StyledContent::new(style, safe_name).to_string()
+        StyledContent::new(name_style(theme, options, entry), safe_name).to_string()
     }
 }
 
