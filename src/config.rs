@@ -551,9 +551,11 @@ impl Config {
             // Keys are only lowercased after this filter runs.
             TOP_LEVEL_KEYS.iter().any(|k| k.eq_ignore_ascii_case(top))
         });
-        let figment = Figment::new()
-            .merge(Toml::file(Self::get_config_path()))
-            .merge(env);
+        let mut figment = Figment::new();
+        if let Some(path) = Self::get_config_path() {
+            figment = figment.merge(Toml::file(path));
+        }
+        let figment = figment.merge(env);
         let (config, problems) = Self::from_figment(figment);
         for problem in problems {
             eprintln!("elx: config: {problem}");
@@ -565,10 +567,11 @@ impl Config {
         extract_lenient(figment, "using built-in defaults")
     }
 
-    pub fn get_config_path() -> PathBuf {
-        dirs::config_dir()
-            .map(|d| d.join("elx").join("config.toml"))
-            .unwrap_or_else(|| PathBuf::from("config.toml"))
+    /// `None` when there is no config directory (no `XDG_CONFIG_HOME`, no `HOME`, no passwd
+    /// entry): then there is no config file, rather than a `config.toml` in whatever directory
+    /// elx runs in.
+    pub fn get_config_path() -> Option<PathBuf> {
+        dirs::config_dir().map(|d| d.join("elx").join("config.toml"))
     }
 
     pub fn get_default_config_template() -> String {

@@ -129,7 +129,10 @@ Among `-t -S -X -v -U --sort`, the last one on the command line wins.
 ### 4.1 Sources and precedence
 
 1. Built-in defaults.
-2. `$XDG_CONFIG_HOME/elx/config.toml` (usually `~/.config/elx/config.toml`).
+2. `$XDG_CONFIG_HOME/elx/config.toml` (usually `~/.config/elx/config.toml`). Without a config
+   directory (no `XDG_CONFIG_HOME`, no `HOME`, no passwd entry, as in some containers) there is no
+   config file and no theme file: elx does not read a `config.toml` from the working directory, and
+   `--init-config` fails.
 3. Environment variables `ELX_<KEY>`, e.g. `ELX_ICONS=false`; `__` separates nested keys, so
    `ELX_LONG__HEADERS=false` sets `[long] headers`. Variables whose first part is not a config key
    (`ELX_FOO`) are ignored.

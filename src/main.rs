@@ -56,7 +56,9 @@ fn run() -> Result<()> {
     let config = Config::load();
 
     if args.init_config {
-        let config_path = Config::get_config_path();
+        let Some(config_path) = Config::get_config_path() else {
+            anyhow::bail!("no config directory: neither XDG_CONFIG_HOME nor HOME is set");
+        };
         if config_path.exists() {
             anyhow::bail!("configuration already exists at {}", config_path.display());
         }
@@ -336,8 +338,11 @@ fn effective_config(
     args: &Cli,
     theme: &str,
 ) -> String {
-    let path = Config::get_config_path();
-    let state = if path.exists() { "" } else { " (not found)" };
+    let path = match Config::get_config_path() {
+        Some(path) if path.exists() => path.display().to_string(),
+        Some(path) => format!("{} (not found)", path.display()),
+        None => "none (neither XDG_CONFIG_HOME nor HOME is set)".to_string(),
+    };
     let sections: Vec<&str> = [
         (args.long, "[long]"),
         (args.show_hidden(), "[all]"),
@@ -365,7 +370,7 @@ fn effective_config(
     );
     format!(
         "# Effective settings for this invocation, not a config file.
-# config: {path}{state}
+# config: {path}
 # active sections: {active}
 # theme: {theme}
 icons = {icons}
@@ -390,7 +395,6 @@ reverse = {reverse}
 group_dirs = {group_dirs}
 dotfiles_first = {dotfiles_first}
 ",
-        path = path.display(),
         icons = options.icons,
         color = options.color,
         hyperlinks = options.hyperlinks.enabled,

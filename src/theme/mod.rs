@@ -34,10 +34,8 @@ impl Theme {
             theme.source = "built-in (--no-theme)".to_string();
             return Ok(theme);
         }
-        let config_dir = Config::get_config_path()
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_default();
+        let config_dir = Config::get_config_path().and_then(|p| p.parent().map(Path::to_path_buf));
+        let config_dir = config_dir.as_deref();
         let mut problems = Vec::new();
         let from_ls_colors = config.ls_colors
             && match std::env::var("LS_COLORS") {
@@ -48,28 +46,30 @@ impl Theme {
                 _ => false,
             };
         if let Some(flag) = flag {
-            let path = resolve(flag, Path::new(""), &config_dir);
-            if !path.is_file() {
-                return Err(not_found(flag, &path, &config_dir));
-            }
+            let path = resolve(flag, Path::new(""), config_dir).filter(|p| p.is_file());
+            let Some(path) = path else {
+                return Err(not_found(flag, config_dir));
+            };
             theme.apply_config(config, &mut problems);
             theme.apply_file(&path, &mut problems);
             theme.source = format!("{} (--theme)", path.display());
         } else {
             let file = match &config.file {
                 Some(file) => {
-                    let path = resolve(file, &config_dir, &config_dir);
-                    if path.is_file() {
-                        Some((path, "theme.file"))
-                    } else {
-                        problems.push(format!(
-                            "`theme.file`: {}; key ignored",
-                            not_found(file, &path, &config_dir)
-                        ));
-                        None
+                    let base = config_dir.unwrap_or(Path::new(""));
+                    match resolve(file, base, config_dir).filter(|p| p.is_file()) {
+                        Some(path) => Some((path, "theme.file")),
+                        None => {
+                            problems.push(format!(
+                                "`theme.file`: {}; key ignored",
+                                not_found(file, config_dir)
+                            ));
+                            None
+                        }
                     }
                 }
-                None => Some(config_dir.join("theme.toml"))
+                None => config_dir
+                    .map(|dir| dir.join("theme.toml"))
                     .filter(|path| path.is_file())
                     .map(|path| (path, "next to the config")),
             };
@@ -125,22 +125,31 @@ impl Theme {
     }
 }
 
-/// A value with a `/` or ending in `.toml` is a path (`~/` expanded, relative ones from `base`);
-/// anything else is a theme name, `themes/NAME.toml` in the config directory.
-fn resolve(value: &str, base: &Path, config_dir: &Path) -> PathBuf {
-    if !value.contains('/') && !value.ends_with(".toml") {
-        return config_dir.join("themes").join(format!("{value}.toml"));
-    }
-    match value.strip_prefix("~/").zip(dirs::home_dir()) {
-        Some((rest, home)) => home.join(rest),
-        None => base.join(value),
-    }
+fn is_path(value: &str) -> bool {
+    value.contains('/') || value.ends_with(".toml")
 }
 
-fn not_found(value: &str, path: &Path, config_dir: &Path) -> String {
-    if value.contains('/') || value.ends_with(".toml") {
-        return format!("theme file '{}' not found", path.display());
+/// A value with a `/` or ending in `.toml` is a path (`~/` expanded, relative ones from `base`);
+/// anything else is a theme name, `themes/NAME.toml` in the config directory (`None` without one).
+fn resolve(value: &str, base: &Path, config_dir: Option<&Path>) -> Option<PathBuf> {
+    if !is_path(value) {
+        return config_dir.map(|dir| dir.join("themes").join(format!("{value}.toml")));
     }
+    Some(match value.strip_prefix("~/").zip(dirs::home_dir()) {
+        Some((rest, home)) => home.join(rest),
+        None => base.join(value),
+    })
+}
+
+fn not_found(value: &str, config_dir: Option<&Path>) -> String {
+    if is_path(value) {
+        return format!("theme file '{value}' not found");
+    }
+    let Some(config_dir) = config_dir else {
+        return format!(
+            "theme '{value}' not found (no config directory: neither XDG_CONFIG_HOME nor HOME is set)"
+        );
+    };
     let themes = config_dir.join("themes");
     let mut names: Vec<String> = std::fs::read_dir(&themes)
         .into_iter()
@@ -237,22 +246,20 @@ mod tests {
 
     #[test]
     fn theme_values_are_names_or_paths() {
-        let config = Path::new("/c");
+        let dir = Path::new("/c");
+        let config = Some(dir);
+        let r = |v: &str, base: &Path| resolve(v, base, config).unwrap();
         assert_eq!(
-            resolve("gruvbox", Path::new("/b"), config),
+            r("gruvbox", Path::new("/b")),
             Path::new("/c/themes/gruvbox.toml")
         );
+        assert_eq!(r("theme.toml", dir), Path::new("/c/theme.toml"));
+        assert_eq!(r("./x.toml", Path::new("")), Path::new("./x.toml"));
+        assert_eq!(r("/abs/t", Path::new("/b")), Path::new("/abs/t"));
         assert_eq!(
-            resolve("theme.toml", config, config),
-            Path::new("/c/theme.toml")
-        );
-        assert_eq!(
-            resolve("./x.toml", Path::new(""), config),
-            Path::new("./x.toml")
-        );
-        assert_eq!(
-            resolve("/abs/t", Path::new("/b"), config),
-            Path::new("/abs/t")
+            resolve("gruvbox", Path::new(""), None),
+            None,
+            "no name lookup without a config directory"
         );
     }
 }
