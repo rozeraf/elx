@@ -1,5 +1,8 @@
 use super::style::parse_style;
+use crate::config::ThemeColors;
 use crossterm::style::{ContentStyle, StyledContent};
+use figment::value::Value;
+use std::collections::BTreeMap;
 use std::fs::Metadata;
 
 /// What a piece of output is; each role has its own style.
@@ -74,25 +77,79 @@ pub const ROLES: &[(Role, &str, &str)] = &[
     (Role::Summary, "summary", "brightblack"),
 ];
 
-pub struct Palette(Vec<ContentStyle>);
+pub struct Palette {
+    styles: Vec<ContentStyle>,
+    /// The style text behind each role, for `--print-theme`.
+    texts: Vec<String>,
+    /// Lowercase extension → (style text, style).
+    extensions: BTreeMap<String, (String, ContentStyle)>,
+}
 
 impl Palette {
     pub fn builtin() -> Self {
-        Self(
-            ROLES
+        Self {
+            styles: ROLES
                 .iter()
                 // Built-in styles are tested to parse; a failure here is a bug in ROLES.
                 .map(|(_, _, style)| parse_style(style).unwrap_or_default())
                 .collect(),
-        )
+            texts: ROLES
+                .iter()
+                .map(|(_, _, style)| style.to_string())
+                .collect(),
+            extensions: BTreeMap::new(),
+        }
+    }
+
+    /// Applies `[colors]` from a config or theme file; `prefix` names the table in messages.
+    /// A replaced style replaces the role's style as a whole.
+    pub fn apply(&mut self, colors: &ThemeColors, prefix: &str, problems: &mut Vec<String>) {
+        for (key, value) in &colors.roles {
+            let Some(index) = ROLES.iter().position(|(_, k, _)| k == key) else {
+                let hint = closest(key, ROLES.iter().map(|(_, k, _)| *k))
+                    .map(|k| format!(" (did you mean `{k}`?)"))
+                    .unwrap_or_default();
+                problems.push(format!("unknown key `{prefix}.{key}` ignored{hint}"));
+                continue;
+            };
+            if let Some((text, style)) = parse_value(&format!("{prefix}.{key}"), value, problems) {
+                self.styles[index] = style;
+                self.texts[index] = text;
+            }
+        }
+        for (extension, value) in &colors.extensions {
+            let key = format!("{prefix}.extensions.{extension}");
+            if let Some(parsed) = parse_value(&key, value, problems) {
+                let extension = extension.trim_start_matches('.').to_lowercase();
+                self.extensions.insert(extension, parsed);
+            }
+        }
     }
 
     pub fn style(&self, role: Role) -> ContentStyle {
-        self.0[role as usize]
+        self.styles[role as usize]
     }
 
     pub fn paint<D: std::fmt::Display>(&self, role: Role, content: D) -> StyledContent<D> {
         StyledContent::new(self.style(role), content)
+    }
+
+    /// Extension styles apply to regular files only, like GNU ls: an executable `build.sh` keeps
+    /// the executable style.
+    pub fn name_style(&self, name: &str, metadata: &Metadata) -> ContentStyle {
+        let role = Self::name_role(metadata);
+        if role == Role::File && !self.extensions.is_empty() {
+            let name = name.to_lowercase();
+            let (compound, last) = super::extensions(&name);
+            if let Some((_, style)) = [compound, last]
+                .into_iter()
+                .flatten()
+                .find_map(|e| self.extensions.get(e))
+            {
+                return *style;
+            }
+        }
+        self.style(role)
     }
 
     pub fn name_role(metadata: &Metadata) -> Role {
@@ -108,11 +165,116 @@ impl Palette {
             Role::File
         }
     }
+
+    /// The palette as the `[colors]` tables of a theme file.
+    pub fn to_toml(&self) -> String {
+        let mut out = String::from("[colors]\n");
+        for ((_, key, _), text) in ROLES.iter().zip(&self.texts) {
+            out.push_str(&format!("{key} = \"{text}\"\n"));
+        }
+        out.push_str("\n[colors.extensions]\n");
+        for (extension, (text, _)) in &self.extensions {
+            out.push_str(&format!("{} = \"{text}\"\n", toml_key(extension)));
+        }
+        out
+    }
+}
+
+/// The `[theme]` part of the `--init-config` template, with every role at its built-in style.
+pub fn template_section() -> String {
+    let mut out = String::from(
+        r#"
+# Colors (and later icons). ~/.config/elx/theme.toml is used when it exists; "file" picks
+# another theme file: a path (relative to this directory) or a name from
+# ~/.config/elx/themes/. --theme NAME|PATH wins over all of this, --no-theme uses the
+# built-in theme. A theme file holds the same tables without the "theme." prefix
+# ([colors], [colors.extensions]); `elx --print-theme` prints the theme in effect that way.
+# Keys set here apply on top of the theme file.
+#
+# Styles use git's color syntax: up to two colors (foreground, then background) out of
+# normal, default, black, red, green, yellow, blue, magenta, cyan, white, their bright forms
+# (brightblue), 0-255 or #rrggbb; plus bold, dim, italic, ul, blink, reverse, strike
+# (no-bold etc. turn one off). A style replaces the built-in one as a whole.
+[theme]
+# file = "theme.toml"
+
+[theme.colors]
+"#,
+    );
+    for (_, key, style) in ROLES {
+        out.push_str(&format!("# {key} = \"{style}\"\n"));
+    }
+    out.push_str(
+        r#"
+# Regular files by extension ("md", or "tar.gz" for the last two); executables, directories
+# and links keep their own style.
+[theme.colors.extensions]
+# md = "yellow"
+"#,
+    );
+    out
+}
+
+fn toml_key(key: &str) -> String {
+    format!("\"{}\"", key.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn parse_value(
+    key: &str,
+    value: &Value,
+    problems: &mut Vec<String>,
+) -> Option<(String, ContentStyle)> {
+    let text = match value {
+        Value::String(_, text) => text.clone(),
+        // `208` unquoted in TOML, or ELX_THEME__COLORS__SIZE=208, arrives as a number.
+        Value::Num(_, n) => match n.to_u128_lossy() {
+            Some(n) => n.to_string(),
+            None => {
+                problems.push(format!("`{key}`: expected a style string; key ignored"));
+                return None;
+            }
+        },
+        _ => {
+            problems.push(format!("`{key}`: expected a style string; key ignored"));
+            return None;
+        }
+    };
+    match parse_style(&text) {
+        Ok(style) => Some((text, style)),
+        Err(error) => {
+            problems.push(format!("`{key}`: {error}; key ignored"));
+            None
+        }
+    }
+}
+
+/// The candidate within two edits of `key`, for "did you mean" hints.
+fn closest<'a>(key: &str, candidates: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    candidates
+        .map(|c| (edit_distance(key, c), c))
+        .filter(|(d, _)| *d <= 2)
+        .min_by_key(|(d, _)| *d)
+        .map(|(_, c)| c)
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut previous = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let substitute = previous + usize::from(ca != *cb);
+            previous = row[j + 1];
+            row[j + 1] = substitute.min(row[j] + 1).min(previous + 1);
+        }
+    }
+    row[b.len()]
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Palette, ROLES};
+    use super::{Palette, ROLES, Role};
     use crate::theme::style::parse_style;
 
     #[test]
@@ -126,6 +288,120 @@ mod tests {
                 "{key}"
             );
         }
-        assert_eq!(Palette::builtin().0.len(), ROLES.len());
+        assert_eq!(Palette::builtin().styles.len(), ROLES.len());
+    }
+
+    fn colors(toml: &str) -> crate::config::ThemeColors {
+        use figment::{
+            Figment,
+            providers::{Format, Toml},
+        };
+        let file: crate::config::ThemeFile = Figment::from(Toml::string(toml)).extract().unwrap();
+        file.colors
+    }
+
+    #[test]
+    fn overrides_replace_roles_and_report_bad_keys_one_by_one() {
+        let mut palette = Palette::builtin();
+        let mut problems = Vec::new();
+        palette.apply(
+            &colors("[colors]\ndir = \"bold\"\nsize = 208\ndri = \"red\"\ndate = \"blu\"\nowner = true\n[colors.extensions]\nmd = \"yellow\"\n\".TXT\" = \"red\"\nrs = \"x\"\n"),
+            "colors",
+            &mut problems,
+        );
+        assert_eq!(palette.texts[Role::Dir as usize], "bold");
+        assert_eq!(palette.texts[Role::Size as usize], "208");
+        assert_eq!(palette.texts[Role::Date as usize], "brightcyan");
+        assert!(palette.extensions.contains_key("md") && palette.extensions.contains_key("txt"));
+        assert_eq!(problems.len(), 4, "{problems:?}");
+        assert!(
+            problems
+                .contains(&"unknown key `colors.dri` ignored (did you mean `dir`?)".to_string())
+        );
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.starts_with("`colors.date`: unknown color"))
+        );
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.starts_with("`colors.owner`: expected a style"))
+        );
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.starts_with("`colors.extensions.rs`:"))
+        );
+    }
+
+    #[test]
+    fn printed_theme_and_template_round_trip_to_the_builtin_palette() {
+        let builtin = Palette::builtin();
+        let mut reloaded = Palette::builtin();
+        let mut problems = Vec::new();
+        reloaded.apply(&colors(&builtin.to_toml()), "colors", &mut problems);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(reloaded.texts, builtin.texts);
+        assert_eq!(reloaded.styles, builtin.styles);
+        let uncommented: String = super::template_section()
+            .lines()
+            .map(|l| {
+                l.strip_prefix("# ")
+                    .filter(|l| l.contains(" = \""))
+                    .unwrap_or(l)
+            })
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let config: crate::config::Config = figment::Figment::from(
+            <figment::providers::Toml as figment::providers::Format>::string(&uncommented),
+        )
+        .extract()
+        .unwrap();
+        let mut from_template = Palette::builtin();
+        from_template.apply(&config.theme.colors, "theme.colors", &mut problems);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(from_template.texts, builtin.texts);
+    }
+
+    #[test]
+    fn extension_styles_apply_to_regular_files_only() {
+        let mut palette = Palette::builtin();
+        palette.apply(
+            &colors("[colors.extensions]\nsh = \"red\"\n\"tar.gz\" = \"blue\"\ngz = \"green\"\n"),
+            "colors",
+            &mut Vec::new(),
+        );
+        let dir = std::env::temp_dir().join(format!("elx-ext-style-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |name: &str, mode: u32| {
+            use std::os::unix::fs::PermissionsExt;
+            let path = dir.join(name);
+            std::fs::write(&path, "").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            std::fs::symlink_metadata(&path).unwrap()
+        };
+        let style = |s: &str| crate::theme::style::parse_style(s).unwrap();
+        assert_eq!(
+            palette.name_style("a.sh", &file("a.sh", 0o644)),
+            style("red")
+        );
+        assert_eq!(
+            palette.name_style("b.sh", &file("b.sh", 0o755)),
+            style("bold brightgreen")
+        );
+        assert_eq!(
+            palette.name_style("x.2024.TAR.GZ", &file("x.tgz", 0o644)),
+            style("blue")
+        );
+        assert_eq!(
+            palette.name_style("x.gz", &file("x.gz", 0o644)),
+            style("green")
+        );
+        assert_eq!(
+            palette.name_style("README", &file("README", 0o644)),
+            style("normal")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

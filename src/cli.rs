@@ -225,6 +225,18 @@ pub struct Cli {
     /// Print the settings in effect for this invocation (config, sections and flags merged) and exit
     #[arg(long)]
     pub print_config: bool,
+
+    /// Theme file: a path, or a name from ~/.config/elx/themes/; wins over [theme] in the config
+    #[arg(long, value_name = "NAME|PATH", overrides_with = "no_theme")]
+    pub theme: Option<String>,
+
+    /// Use the built-in theme: no theme file, no [theme] keys from the config
+    #[arg(long, overrides_with = "theme")]
+    pub no_theme: bool,
+
+    /// Print the theme in effect as a theme file and exit
+    #[arg(long)]
+    pub print_theme: bool,
 }
 
 fn parse_depth(value: &str) -> Result<usize, String> {

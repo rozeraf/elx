@@ -5,7 +5,8 @@ use figment::{
     providers::{Env, Format, Serialized, Toml},
     value::Value,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
@@ -140,6 +141,34 @@ impl SortOverrides {
     }
 }
 
+/// `[theme]` in config.toml. A theme file holds the same tables, without `file`.
+#[derive(Deserialize, Serialize, Debug, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeConfig {
+    /// A theme file: a path (relative to the config directory) or a name from `themes/`.
+    #[serde(default)]
+    pub file: Option<String>,
+    #[serde(default)]
+    pub colors: ThemeColors,
+}
+
+#[derive(Deserialize, Serialize, Debug, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeFile {
+    #[serde(default)]
+    pub colors: ThemeColors,
+}
+
+/// Values stay untyped: the theme checks each key itself, so a typo or a bad style drops only
+/// that key (with a suggestion), never the whole table.
+#[derive(Deserialize, Serialize, Debug, Default, Clone)]
+pub struct ThemeColors {
+    #[serde(default)]
+    pub extensions: BTreeMap<String, Value>,
+    #[serde(flatten)]
+    pub roles: BTreeMap<String, Value>,
+}
+
 /// `[filter.NAME]`: patterns that `--filter NAME` adds to `--only` and `--ignore`.
 #[derive(Deserialize, Serialize, Debug, Default, Clone)]
 #[serde(deny_unknown_fields)]
@@ -185,7 +214,9 @@ pub struct Config {
     #[serde(default)]
     pub tree: ModeOverrides,
     #[serde(default)]
-    pub filter: std::collections::BTreeMap<String, FilterProfile>,
+    pub filter: BTreeMap<String, FilterProfile>,
+    #[serde(default)]
+    pub theme: ThemeConfig,
 }
 
 impl Default for Config {
@@ -207,6 +238,7 @@ impl Default for Config {
             all: ModeOverrides::default(),
             tree: ModeOverrides::default(),
             filter: Default::default(),
+            theme: ThemeConfig::default(),
         }
     }
 }
@@ -467,6 +499,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "all",
     "tree",
     "filter",
+    "theme",
 ];
 
 /// Removes the key an error points at and returns its dotted name. Only tables are descended:
@@ -508,41 +541,8 @@ impl Config {
         config
     }
 
-    /// A bad or unknown key (a typo, or a key from a newer elx) is reported and dropped; the rest
-    /// of the config still applies. Only an unparsable file falls back to the built-in defaults.
     fn from_figment(figment: Figment) -> (Self, Vec<String>) {
-        let mut problems = Vec::new();
-        let mut value: Value = match figment.extract() {
-            Ok(value) => value,
-            Err(error) => {
-                problems.push(format!("{error}; using built-in defaults"));
-                return (Self::default(), problems);
-            }
-        };
-        // Each pass removes at least one key, so this terminates; the bound is only a safety net.
-        for _ in 0..256 {
-            let errors = match Figment::from(Serialized::defaults(&value)).extract::<Config>() {
-                Ok(config) => return (config, problems),
-                Err(errors) => errors,
-            };
-            let mut removed = false;
-            for error in errors {
-                let Some(key) = remove_key(&mut value, &error.path) else {
-                    problems.push(format!("{error}"));
-                    continue;
-                };
-                removed = true;
-                problems.push(match &error.kind {
-                    Kind::UnknownField(..) => format!("unknown key `{key}` ignored"),
-                    kind => format!("`{key}`: {kind}; key ignored"),
-                });
-            }
-            if !removed {
-                break;
-            }
-        }
-        problems.push("using built-in defaults".to_string());
-        (Self::default(), problems)
+        extract_lenient(figment, "using built-in defaults")
     }
 
     pub fn get_config_path() -> PathBuf {
@@ -551,8 +551,52 @@ impl Config {
             .unwrap_or_else(|| PathBuf::from("config.toml"))
     }
 
-    pub fn get_default_config_template() -> &'static str {
-        r#"# elx configuration file
+    pub fn get_default_config_template() -> String {
+        format!("{TEMPLATE}{}", crate::theme::colors::template_section())
+    }
+}
+
+/// A bad or unknown key (a typo, or a key from a newer elx) is reported and dropped; the rest
+/// still applies. Only an unparsable file falls back to the defaults, with `fallback` said.
+pub fn extract_lenient<T: DeserializeOwned + Default>(
+    figment: Figment,
+    fallback: &str,
+) -> (T, Vec<String>) {
+    let mut problems = Vec::new();
+    let mut value: Value = match figment.extract() {
+        Ok(value) => value,
+        Err(error) => {
+            problems.push(format!("{error}; {fallback}"));
+            return (T::default(), problems);
+        }
+    };
+    // Each pass removes at least one key, so this terminates; the bound is only a safety net.
+    for _ in 0..256 {
+        let errors = match Figment::from(Serialized::defaults(&value)).extract::<T>() {
+            Ok(config) => return (config, problems),
+            Err(errors) => errors,
+        };
+        let mut removed = false;
+        for error in errors {
+            let Some(key) = remove_key(&mut value, &error.path) else {
+                problems.push(format!("{error}"));
+                continue;
+            };
+            removed = true;
+            problems.push(match &error.kind {
+                Kind::UnknownField(..) => format!("unknown key `{key}` ignored"),
+                kind => format!("`{key}`: {kind}; key ignored"),
+            });
+        }
+        if !removed {
+            break;
+        }
+    }
+    problems.push(fallback.to_string());
+    (T::default(), problems)
+}
+
+const TEMPLATE: &str = r#"# elx configuration file
 
 # Icons next to file names: "auto" (when a Nerd Font is installed), "always" or "never"
 icons = "auto"
@@ -684,9 +728,7 @@ dotfiles_first = false
 icons = "never"
 color = false
 one_per_line = true
-"#
-    }
-}
+"#;
 
 #[cfg(test)]
 mod tests {
@@ -791,7 +833,7 @@ mod tests {
         let config = parse("");
         assert_eq!(config.git_ignore, GitIgnoreMode::Dim);
         assert!(config.collapse.iter().any(|c| c == "node_modules"));
-        let template = parse(Config::get_default_config_template());
+        let template = parse(&Config::get_default_config_template());
         assert_eq!(template.collapse, config.collapse);
         assert_eq!(template.git_ignore, config.git_ignore);
     }
@@ -822,6 +864,6 @@ mod tests {
 
     #[test]
     fn default_template_parses() {
-        parse(Config::get_default_config_template());
+        parse(&Config::get_default_config_template());
     }
 }

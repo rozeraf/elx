@@ -77,15 +77,33 @@ fn run() -> Result<()> {
             .error(clap::error::ErrorKind::InvalidValue, message)
             .exit();
     }
+    let theme = match Theme::load(&config.theme, args.theme.as_deref(), args.no_theme) {
+        Ok(theme) => theme,
+        Err(message) => <Cli as clap::CommandFactory>::command()
+            .error(clap::error::ErrorKind::InvalidValue, message)
+            .exit(),
+    };
+    if args.print_theme {
+        print!(
+            "# The theme in effect: {}. Save it as ~/.config/elx/theme.toml to edit it.\n{}",
+            theme.source,
+            theme.colors.to_toml()
+        );
+        return Ok(());
+    }
     let options = DisplayOptions::new(&config, &args);
     if args.print_config {
         print!(
             "{}",
-            effective_config(&options, &build_sort_options(&args, &options), &args)
+            effective_config(
+                &options,
+                &build_sort_options(&args, &options),
+                &args,
+                &theme.source
+            )
         );
         return Ok(());
     }
-    let theme = Theme::new();
     let sort_opts = build_sort_options(&args, &options);
 
     // Like ls: file operands first as one list, then each directory under a "path:" header.
@@ -303,7 +321,12 @@ fn value_name<T: clap::ValueEnum>(value: T) -> String {
         .unwrap_or_default()
 }
 
-fn effective_config(options: &DisplayOptions, sort: &SortOptions, args: &Cli) -> String {
+fn effective_config(
+    options: &DisplayOptions,
+    sort: &SortOptions,
+    args: &Cli,
+    theme: &str,
+) -> String {
     let path = Config::get_config_path();
     let state = if path.exists() { "" } else { " (not found)" };
     let sections: Vec<&str> = [
@@ -335,6 +358,7 @@ fn effective_config(options: &DisplayOptions, sort: &SortOptions, args: &Cli) ->
         "# Effective settings for this invocation, not a config file.
 # config: {path}{state}
 # active sections: {active}
+# theme: {theme}
 icons = {icons}
 color = {color}
 hyperlinks = {hyperlinks}

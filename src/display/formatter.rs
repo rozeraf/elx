@@ -79,8 +79,8 @@ pub(crate) fn colored_name(
     {
         theme.colors.paint(Role::NameIgnored, safe_name).to_string()
     } else {
-        let role = Palette::name_role(&entry.metadata);
-        theme.colors.paint(role, safe_name).to_string()
+        let style = theme.colors.name_style(&entry.name, &entry.metadata);
+        crossterm::style::StyledContent::new(style, safe_name).to_string()
     }
 }
 

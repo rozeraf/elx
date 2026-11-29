@@ -66,6 +66,8 @@ are not affected by an `ls` alias.
 | `--color[=WHEN]`, `--no-color` | Colors: `always` (also bare `--color`), `never` (= `--no-color`), `auto`: only on a terminal, not with a non-empty `NO_COLOR` or `TERM=dumb`. Without the flag the config value applies, still subject to `NO_COLOR` and `TERM=dumb`. |
 | `--icons[=WHEN]`, `--no-icons` | Icons: `always`, `never`, `auto`: on a terminal (not `TERM=dumb`) when a Nerd Font is installed, i.e. a file named `*NerdFont*` exists under `/usr/share/fonts`, `/usr/local/share/fonts`, `$XDG_DATA_HOME/fonts` or `~/.fonts`. The terminal's actual font cannot be detected; set `never` if it is not a Nerd Font. |
 | `--hyperlinks[=WHEN]`, `--no-hyperlinks` | OSC 8 hyperlinks: `always`, `never`, `auto`: on a terminal that is not `TERM=dumb`. |
+| `--theme <NAME\|PATH>` | Theme file to use, over the config's `[theme]` (section 4.5). A missing file or name is a command-line error. |
+| `--no-theme` | Built-in theme only: no theme file, no `[theme]` keys from the config. |
 
 WHEN values need `=` (`--color=never`), so a following path is never taken as a value. The later
 of `--x` and `--no-x` wins.
@@ -114,7 +116,8 @@ Among `-t -S -X -v -U --sort`, the last one on the command line wins.
 | Flag | Effect |
 |---|---|
 | `--init-config` | Write the default config template (section 4.4) to the config path. Fails if the file exists. |
-| `--print-config` | Print the effective settings for this invocation (config + active sections + flags) and exit. The first lines name the config file and the active sections. The output is informational, not a valid config file. |
+| `--print-config` | Print the effective settings for this invocation (config + active sections + flags) and exit. The first lines name the config file, the active sections and the theme. The output is informational, not a valid config file. |
+| `--print-theme` | Print the theme in effect as a theme file (section 4.5) and exit. |
 | `--completions <bash\|zsh\|fish\|elvish\|powershell>` | Print a shell completion script. |
 | `--man` | Hidden, for packaging: print the man page (roff). `make install` installs it with the completions. |
 | `--help` / `-V`, `--version` | Help / version. |
@@ -177,6 +180,8 @@ directory → symlink → executable (any x bit) → other file.
 
 `[long]` is also a mode section: it accepts every mode key below and applies them with `-l`.
 
+`[theme]`: `file` and `[theme.colors]`, see section 4.5.
+
 `[filter.NAME]`: a named filter profile for `--filter NAME`, with `only` and `ignore` (lists of
 patterns, default empty). No profiles are defined by default. Profiles come from the config, so
 `-u` and `--no-config-ignore` do not drop their `ignore` patterns: asking for the profile on the
@@ -202,6 +207,54 @@ its per-type keys still apply with `--hyperlinks=always`.
 
 `--init-config` writes a commented template with every key, set to the built-in defaults
 (except `[when_not_tty]`, which it spells out, and commented examples).
+
+### 4.5 Theme
+
+Colors come from a theme, in layers; each key replaces only itself:
+
+1. The built-in theme (the colors listed in section 6).
+2. A theme file: `[theme] file` if set, otherwise `theme.toml` next to `config.toml` when it exists.
+3. `[theme.colors]` keys in `config.toml` (and `ELX_THEME__COLORS__<ROLE>`).
+4. `--theme NAME|PATH`: replaces layer 2 and goes on top of layer 3.
+
+`--no-theme` uses the built-in theme alone; of `--theme` and `--no-theme` the later one wins.
+A value containing `/` or ending in `.toml` is a path (`~/` is expanded; relative paths are
+relative to the config directory in `file`, to the working directory in `--theme`); any other
+value is a name, `themes/NAME.toml` in the config directory.
+
+A theme file holds the `[theme]` tables without the `theme.` prefix: `[colors]` and
+`[colors.extensions]`. `--print-theme` prints the theme in effect in this form, so its output is
+a complete theme file.
+
+Problems are handled like config problems (section 4.1): an unknown role (with a "did you mean"
+hint), a value that is not a string or a number, or a bad style is reported and that key is
+skipped; a theme file that cannot be parsed is ignored as a whole. A missing `--theme` file or
+name is a command-line error (exit 2) that lists the themes in `themes/`; a missing `[theme] file`
+is reported and the theme file layer is skipped.
+
+**Styles** use git's color syntax: words separated by spaces, up to two colors (foreground, then
+background) and any number of attributes. Colors: `normal` (leaves that color unset),
+`default` (the terminal's own color), `black`, `red`, `green`, `yellow`, `blue`, `magenta`,
+`cyan`, `white`, the same with a `bright` prefix (`brightblue`), `0`–`255` (256-color palette)
+and `#rrggbb`. Attributes: `bold`, `dim`, `italic`, `ul`/`underline`, `blink`, `reverse`,
+`strike`; `no-` (or `no`) before one turns it off. Words are case-insensitive. A style replaces
+the built-in style of its role as a whole: `dir = "bold"` is bold without blue.
+
+**Roles** (`[colors]` keys) and built-in styles: `file` normal, `dir` bold brightblue,
+`symlink` brightcyan, `executable` bold brightgreen, `symlink_target` brightcyan,
+`name_ignored` brightblack (gitignored names in `dim` mode), `size` brightgreen, `date`
+brightcyan, `owner`/`group` brightyellow, `header` ul, `perm_type_dir` brightblue,
+`perm_type_file` white, `perm_type_other` brightcyan, `perm_read` brightyellow, `perm_write`
+brightred, `perm_exec` brightgreen, `perm_setuid` (`s`) brightmagenta, `perm_setuid_noexec`
+(`S`) magenta, `perm_sticky` (`t`) brightcyan, `perm_sticky_noexec` (`T`) cyan, `perm_none`
+(`-`) white, `perm_octal` brightyellow, `git_conflict` brightred, `git_modified` brightyellow,
+`git_added` brightgreen, `git_deleted` brightred, `git_untracked` brightblue, `git_ignored`
+white, `collapsed` brightblack, `summary` brightblack.
+
+**`[colors.extensions]`**: styles for regular, non-executable files by extension, lowercase.
+The compound extension (the last two segments, `tar.gz` for `backup.2024.tar.gz`) is tried
+before the last one (`gz`); a leading dot does not start an extension (`.bashrc` has none).
+Directories, links and executables keep their role (`build.sh` with an x bit is `executable`).
 
 ## 5. Filtering
 
