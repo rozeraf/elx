@@ -10,7 +10,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Security
 
 ### Bugs
-- [ ] `[long] columns = []` prints blank lines.
 - [ ] `--init-config` follows a dangling `config.toml` symlink and its errors name no path: `create_new` + context.
 - [ ] Trailing blanks in the `-lT` header.
 - [ ] Grid layout cost grows with terminal width × entries: start from `width / (min width + 2)` columns.

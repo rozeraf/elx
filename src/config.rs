@@ -349,7 +349,7 @@ pub enum PermissionsFormat {
 #[derive(Deserialize, Serialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct LongConfig {
-    #[serde(default = "default_columns")]
+    #[serde(default = "default_columns", deserialize_with = "non_empty_columns")]
     pub columns: Vec<Column>,
     #[serde(default = "default_true")]
     pub headers: bool,
@@ -412,6 +412,15 @@ impl Default for LongConfig {
             sort: SortOverrides::default(),
         }
     }
+}
+
+/// An empty list would print blank lines; it is reported and the default applies instead.
+fn non_empty_columns<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Column>, D::Error> {
+    let columns = Vec::<Column>::deserialize(d)?;
+    if columns.is_empty() {
+        return Err(serde::de::Error::custom("needs at least one column"));
+    }
+    Ok(columns)
 }
 
 fn default_columns() -> Vec<Column> {
@@ -840,6 +849,18 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("built-in defaults"), "{text}");
+    }
+
+    #[test]
+    fn an_empty_column_list_falls_back_to_the_default() {
+        let (config, problems) = load("[long]\ncolumns = []\nheaders = false\n");
+        assert_eq!(config.long.columns, super::LongConfig::default().columns);
+        assert!(!config.long.headers);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("`long.columns`") && problems[0].contains("at least one column"),
+            "{problems:?}"
+        );
     }
 
     #[test]
