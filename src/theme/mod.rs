@@ -138,6 +138,47 @@ fn not_found(value: &str, path: &Path, config_dir: &Path) -> String {
     format!("theme '{value}' not found ({available})")
 }
 
+/// What an entry is, for its icon and name color. Links and special files come first, so a FIFO
+/// named `log.txt` is a pipe, not a text file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Dir,
+    File,
+    Executable,
+    Symlink,
+    SymlinkDir,
+    BrokenSymlink,
+    Pipe,
+    Socket,
+    Device,
+}
+
+pub fn kind(entry: &crate::fs::entry::Entry) -> Kind {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    let file_type = entry.metadata.file_type();
+    if file_type.is_symlink() {
+        if entry.broken_link {
+            Kind::BrokenSymlink
+        } else if entry.links_to_dir {
+            Kind::SymlinkDir
+        } else {
+            Kind::Symlink
+        }
+    } else if file_type.is_dir() {
+        Kind::Dir
+    } else if file_type.is_fifo() {
+        Kind::Pipe
+    } else if file_type.is_socket() {
+        Kind::Socket
+    } else if file_type.is_block_device() || file_type.is_char_device() {
+        Kind::Device
+    } else if entry.metadata.mode() & 0o111 != 0 {
+        Kind::Executable
+    } else {
+        Kind::File
+    }
+}
+
 /// `(compound, last)` extensions of a lowercase name: `x.2024.tar.gz` → `tar.gz`, `gz`.
 /// A leading dot does not start an extension, so `.bashrc` has none.
 pub fn extensions(name: &str) -> (Option<&str>, Option<&str>) {

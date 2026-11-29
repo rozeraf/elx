@@ -70,7 +70,7 @@ pub fn file_uri(path: &Path) -> String {
 
 /// The name's style, with `name_ignored` laid over it for gitignored entries in `dim` mode.
 pub(crate) fn name_style(theme: &Theme, options: &DisplayOptions, entry: &Entry) -> ContentStyle {
-    let style = theme.colors.name_style(&entry.name, &entry.metadata);
+    let style = theme.colors.name_style(entry);
     if options.git_ignore == GitIgnoreMode::Dim && entry.git_status == Some(GitStatus::Ignored) {
         overlay(style, theme.colors.style(Role::NameIgnored))
     } else {
@@ -312,8 +312,16 @@ pub(crate) fn name_cell(
     let mut content = String::new();
     let mut width = 0;
     if options.icons {
-        let icon = theme.icons.get_icon(&entry.path, entry.metadata.is_dir());
-        let _ = write!(content, "{icon} ");
+        let icon = theme.icons.get_icon(entry);
+        if options.color {
+            let _ = write!(
+                content,
+                "{} ",
+                StyledContent::new(name_style(theme, options, entry), icon)
+            );
+        } else {
+            let _ = write!(content, "{icon} ");
+        }
         width += icon.width() + 1;
     }
     let safe_name = escape_terminal_text(&entry.name);

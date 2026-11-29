@@ -244,7 +244,8 @@ attributes are added, and `no-` attributes remove theirs (`name_ignored = "no-bo
 gives the pre-theme look of grey, non-bold names).
 
 **Roles** (`[colors]` keys) and built-in styles: `file` normal, `dir` bold brightblue,
-`symlink` brightcyan, `executable` bold brightgreen, `symlink_target` brightcyan,
+`symlink` brightcyan, `executable` bold brightgreen, `symlink_dir` brightcyan, `broken_symlink` brightred,
+`pipe` yellow, `socket` bold magenta, `device` bold yellow (block and character), `symlink_target` brightcyan,
 `name_ignored` dim (gitignored names in `dim` mode; laid over the name style, see below), `size` brightgreen, `date`
 brightcyan, `owner`/`group` brightyellow, `header` ul, `perm_type_dir` brightblue,
 `perm_type_file` white, `perm_type_other` brightcyan, `perm_read` brightyellow, `perm_write`
@@ -395,11 +396,19 @@ left-aligned.
 - Control characters and bidirectional formatting characters in names and symlink targets are
   escaped (`\n`, `\u{1b}`, ...), and `\` becomes `\\`, so names cannot inject terminal
   sequences and escaped output is unambiguous.
-- Name colors: directory bold blue, symlink cyan, executable bold green, other files in the terminal's default color.
+- Name colors come from the theme (section 4.5), by entry kind, checked in this order: broken
+  symlink, symlink to a directory, symlink, directory, FIFO, socket, block or character device,
+  executable (a regular file with any x bit), then `[colors.extensions]`, then `file`.
   Gitignored in `dim` mode: the name style with `dim` added.
 - Hyperlinks: `file://` URI of the absolute path (symlinks are not resolved), percent-encoded
   except `A-Z a-z 0-9 - . _ ~ /`.
-- Icons: a small built-in table by file name and extension, with default file/directory icons.
+- Icons (Nerd Fonts v3), in the name's style (including `name_ignored`): links and special
+  files get their kind's icon (`symlink`, `symlink_dir`, `broken_symlink`, `pipe`, `socket`,
+  `device`). A directory gets an icon by its name (`.git`, `src`, `node_modules`, ...), else
+  `dir`. A file gets one by exact name (`Cargo.toml`, `Makefile`, `PKGBUILD`, ...), then by
+  compound extension (`tar.gz`), then by last extension, else `executable` or `file`. Names
+  and extensions match case-insensitively. A symlink to `src` gets `symlink_dir`, not the `src` icon:
+  the icon says what the entry is, the ` -> target` says where it points.
 
 ## 7. Sorting
 

@@ -1,9 +1,10 @@
 use super::style::parse_style;
+use super::{Kind, kind};
 use crate::config::ThemeColors;
+use crate::fs::entry::Entry;
 use crossterm::style::{ContentStyle, StyledContent};
 use figment::value::Value;
 use std::collections::BTreeMap;
-use std::fs::Metadata;
 
 /// What a piece of output is; each role has its own style.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,6 +13,11 @@ pub enum Role {
     Dir,
     Symlink,
     Executable,
+    SymlinkDir,
+    BrokenSymlink,
+    Pipe,
+    Socket,
+    Device,
     SymlinkTarget,
     NameIgnored,
     Size,
@@ -48,6 +54,11 @@ pub const ROLES: &[(Role, &str, &str)] = &[
     (Role::Dir, "dir", "bold brightblue"),
     (Role::Symlink, "symlink", "brightcyan"),
     (Role::Executable, "executable", "bold brightgreen"),
+    (Role::SymlinkDir, "symlink_dir", "brightcyan"),
+    (Role::BrokenSymlink, "broken_symlink", "brightred"),
+    (Role::Pipe, "pipe", "yellow"),
+    (Role::Socket, "socket", "bold magenta"),
+    (Role::Device, "device", "bold yellow"),
     (Role::SymlinkTarget, "symlink_target", "brightcyan"),
     (Role::NameIgnored, "name_ignored", "dim"),
     (Role::Size, "size", "brightgreen"),
@@ -134,12 +145,22 @@ impl Palette {
         StyledContent::new(self.style(role), content)
     }
 
-    /// Extension styles apply to regular files only, like GNU ls: an executable `build.sh` keeps
-    /// the executable style.
-    pub fn name_style(&self, name: &str, metadata: &Metadata) -> ContentStyle {
-        let role = Self::name_role(metadata);
+    /// Kind first (links, directories, special files, executables), then the extension, so an
+    /// executable `build.sh` keeps the executable style, like GNU ls.
+    pub fn name_style(&self, entry: &Entry) -> ContentStyle {
+        let role = match kind(entry) {
+            Kind::Dir => Role::Dir,
+            Kind::File => Role::File,
+            Kind::Executable => Role::Executable,
+            Kind::Symlink => Role::Symlink,
+            Kind::SymlinkDir => Role::SymlinkDir,
+            Kind::BrokenSymlink => Role::BrokenSymlink,
+            Kind::Pipe => Role::Pipe,
+            Kind::Socket => Role::Socket,
+            Kind::Device => Role::Device,
+        };
         if role == Role::File && !self.extensions.is_empty() {
-            let name = name.to_lowercase();
+            let name = entry.name.to_lowercase();
             let (compound, last) = super::extensions(&name);
             if let Some((_, style)) = [compound, last]
                 .into_iter()
@@ -150,20 +171,6 @@ impl Palette {
             }
         }
         self.style(role)
-    }
-
-    pub fn name_role(metadata: &Metadata) -> Role {
-        use std::os::unix::fs::MetadataExt;
-        let file_type = metadata.file_type();
-        if file_type.is_dir() {
-            Role::Dir
-        } else if file_type.is_symlink() {
-            Role::Symlink
-        } else if metadata.mode() & 0o111 != 0 {
-            Role::Executable
-        } else {
-            Role::File
-        }
     }
 
     /// The palette as the `[colors]` tables of a theme file.
@@ -381,29 +388,20 @@ mod tests {
             let path = dir.join(name);
             std::fs::write(&path, "").unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
-            std::fs::symlink_metadata(&path).unwrap()
+            crate::fs::entry::Entry::from_path(path).unwrap()
         };
         let style = |s: &str| crate::theme::style::parse_style(s).unwrap();
+        assert_eq!(palette.name_style(&file("a.sh", 0o644)), style("red"));
         assert_eq!(
-            palette.name_style("a.sh", &file("a.sh", 0o644)),
-            style("red")
-        );
-        assert_eq!(
-            palette.name_style("b.sh", &file("b.sh", 0o755)),
+            palette.name_style(&file("b.sh", 0o755)),
             style("bold brightgreen")
         );
         assert_eq!(
-            palette.name_style("x.2024.TAR.GZ", &file("x.tgz", 0o644)),
+            palette.name_style(&file("x.2024.TAR.GZ", 0o644)),
             style("blue")
         );
-        assert_eq!(
-            palette.name_style("x.gz", &file("x.gz", 0o644)),
-            style("green")
-        );
-        assert_eq!(
-            palette.name_style("README", &file("README", 0o644)),
-            style("normal")
-        );
+        assert_eq!(palette.name_style(&file("x.gz", 0o644)), style("green"));
+        assert_eq!(palette.name_style(&file("README", 0o644)), style("normal"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

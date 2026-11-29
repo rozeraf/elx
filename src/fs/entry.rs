@@ -12,6 +12,8 @@ pub struct Entry {
     pub link_target: Option<PathBuf>,
     /// Symlink whose target is a directory; grouped with directories like `ls --group-directories-first`.
     pub links_to_dir: bool,
+    /// Symlink whose target does not exist (or cannot be reached).
+    pub broken_link: bool,
     pub children: Option<Vec<Entry>>,
     pub git_status: Option<GitStatus>,
     /// Directory matched a collapse pattern: its children were not read, only counted.
@@ -39,11 +41,15 @@ impl Entry {
             None
         };
 
-        let links_to_dir =
-            link_target.is_some() && std::fs::metadata(&path).is_ok_and(|m| m.is_dir());
+        let target = link_target.as_ref().map(|_| std::fs::metadata(&path));
+        let links_to_dir = target
+            .as_ref()
+            .is_some_and(|t| t.as_ref().is_ok_and(|m| m.is_dir()));
+        let broken_link = target.is_some_and(|t| t.is_err());
 
         Ok(Self {
             links_to_dir,
+            broken_link,
             path,
             abs_path,
             metadata,
