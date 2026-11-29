@@ -100,6 +100,24 @@ fn names_that_are_not_utf8_show_their_bytes() {
 }
 
 #[test]
+fn long_and_tree_headers_have_no_trailing_blanks() {
+    let fixture = Fixture::new();
+    for args in [&["-l"][..], &["-lT"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_elx"))
+            .env("XDG_CONFIG_HOME", fixture.0.join("no-config"))
+            .args(["--no-icons", "--no-hyperlinks"])
+            .args(args)
+            .arg(fixture.0.join("files"))
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let header = stdout.lines().next().unwrap_or_default();
+        assert!(header.contains("Mode"), "{args:?}: {stdout}");
+        assert_eq!(header, header.trim_end(), "{args:?}");
+    }
+}
+
+#[test]
 fn devices_show_major_and_minor_numbers() {
     let fixture = Fixture::new();
     let mut command = Command::new(env!("CARGO_BIN_EXE_elx"));

@@ -44,7 +44,10 @@ impl<'a> TreeView<'a> {
                 .iter()
                 .map(|col| header_cell(*col, formatter.theme, options.color))
                 .collect();
-            write_cells(out, &columns, &header, &widths)?;
+            // Rows go on with the tree after the cells; the header line ends there.
+            let mut line = Vec::new();
+            write_cells(&mut line, &columns, &header, &widths)?;
+            out.write_all(line.trim_ascii_end())?;
             writeln!(out)?;
         }
 

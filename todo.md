@@ -10,7 +10,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Security
 
 ### Bugs
-- [ ] Trailing blanks in the `-lT` header.
 - [ ] Grid layout cost grows with terminal width × entries: start from `width / (min width + 2)` columns.
 
 ### CI and packaging
