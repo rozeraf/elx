@@ -67,13 +67,35 @@ pub fn wrap_hyperlink(uri: &str, text: &str) -> String {
     format!("\x1b]8;;{}\x1b\\{}\x1b]8;;\x1b\\", uri, text)
 }
 
+/// `file://HOST/path`, like GNU ls: the host lets a terminal tell a link on this machine from one
+/// on a machine reached over ssh, where opening the path locally would be wrong.
 pub fn file_uri(path: &Path) -> String {
+    static HOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    file_uri_on(HOST.get_or_init(hostname), path)
+}
+
+fn hostname() -> String {
+    let mut buf = [0u8; 256];
+    // SAFETY: the buffer is valid for its length; gethostname writes at most that much.
+    let ok = unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } == 0;
+    let end = buf.iter().position(|b| *b == 0).unwrap_or(0);
+    if ok {
+        String::from_utf8_lossy(&buf[..end]).into_owned()
+    } else {
+        String::new()
+    }
+}
+
+fn file_uri_on(host: &str, path: &Path) -> String {
     use std::fmt::Write;
     use std::os::unix::ffi::OsStrExt;
-    let bytes = path.as_os_str().as_bytes();
 
     let mut uri = String::from("file://");
-    for byte in bytes {
+    for byte in host
+        .bytes()
+        .chain(path.as_os_str().as_bytes().iter().copied())
+    {
+        let byte = &byte;
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
                 uri.push(*byte as char);
@@ -513,7 +535,15 @@ mod tests {
 
     #[test]
     fn file_uri_percent_encodes_unsafe_bytes() {
-        assert_eq!(file_uri(Path::new("/tmp/a b#c")), "file:///tmp/a%20b%23c");
+        assert_eq!(
+            super::file_uri_on("", Path::new("/tmp/a b#c")),
+            "file:///tmp/a%20b%23c"
+        );
+        assert_eq!(
+            super::file_uri_on("box", Path::new("/tmp/x")),
+            "file://box/tmp/x"
+        );
+        assert!(file_uri(Path::new("/tmp/x")).ends_with("/tmp/x"));
     }
 
     #[test]

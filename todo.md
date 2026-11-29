@@ -11,7 +11,6 @@ One commit per item (two small related ones may share).
 - [ ] Escape invisible Cf characters (U+200B, U+FEFF): look-alike names.
 - [ ] Honour `COLUMNS` for the grid when piped with `one_per_line = false`.
 - [ ] `--total-size`: mark partial totals (unreadable parts) in the listing.
-- [ ] No hyperlinks for `TERM=linux`/`vt100`; hyperlinks for `elx ../x` keep `..` and have no hostname (matters over ssh).
 - [ ] Hidden-entries footer may blame the wrong reason (`.elxignore` + gitignored counted under `-G`; anything unexplained under `-u`).
 - [ ] Document that sorting is by code point (no locale collation, e.g. tr_TR).
 

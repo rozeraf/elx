@@ -25,6 +25,27 @@ pub struct Entry {
     pub total_size: Option<u64>,
 }
 
+/// Absolute, with `..` resolved through the file system: the parent is canonicalized and the last
+/// component kept, so a symlink itself is not followed. Used for hyperlinks, which should name the
+/// real directory for `elx ../x`.
+pub fn link_path(path: &std::path::Path) -> PathBuf {
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    if !absolute
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        return absolute;
+    }
+    match (absolute.parent(), absolute.file_name()) {
+        (Some(parent), Some(name)) => parent
+            .canonicalize()
+            .map(|parent| parent.join(name))
+            .unwrap_or(absolute),
+        // Ends in `..`: a directory, so resolving it whole follows no symlink of interest.
+        _ => absolute.canonicalize().unwrap_or(absolute),
+    }
+}
+
 impl Entry {
     /// The size shown, sorted and filtered by: a directory's total with `--total-size`.
     pub fn size(&self) -> u64 {
@@ -33,7 +54,7 @@ impl Entry {
 
     pub fn from_path(path: PathBuf) -> std::io::Result<Self> {
         // Keep symlinks as hyperlink targets instead of resolving them to their destination.
-        let abs_path = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
+        let abs_path = link_path(&path);
         Self::with_abs_path(path, abs_path)
     }
 
@@ -69,5 +90,31 @@ impl Entry {
             collapsed: None,
             total_size: None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::link_path;
+
+    #[test]
+    fn parent_components_are_resolved_but_the_last_symlink_is_kept() {
+        let root = std::env::temp_dir().join(format!("elx-link-path-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("a/b")).unwrap();
+        std::os::unix::fs::symlink("a", root.join("link")).unwrap();
+        let real = root.canonicalize().unwrap();
+        assert_eq!(link_path(&root.join("a/b/../b")), real.join("a/b"));
+        assert_eq!(link_path(&root.join("a/b/..")), real.join("a"));
+        assert_eq!(
+            link_path(&root.join("a/../link")),
+            real.join("link"),
+            "the symlink stays"
+        );
+        assert_eq!(
+            link_path(&root.join("a")),
+            root.join("a"),
+            "no .. : left as given"
+        );
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

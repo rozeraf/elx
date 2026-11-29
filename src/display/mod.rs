@@ -26,6 +26,8 @@ pub struct Terminal {
     pub is_tty: bool,
     pub no_color: bool,
     pub dumb: bool,
+    /// TERM is a console without OSC 8 (`linux`, `vt100`, ...): no hyperlinks in `auto`.
+    pub no_hyperlinks: bool,
     /// Called only when icons are `auto` on a terminal: it scans the font directories.
     pub nerd_font: fn() -> bool,
 }
@@ -37,6 +39,9 @@ impl Terminal {
             no_color: std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty()),
             // Like ls: no TERM at all is no more a capable terminal than TERM=dumb.
             dumb: std::env::var_os("TERM").is_none_or(|t| t.is_empty() || t == "dumb"),
+            // The Linux console and VT terminals show OSC 8 hyperlinks as garbage or not at all.
+            no_hyperlinks: std::env::var_os("TERM")
+                .is_some_and(|t| t == "linux" || t.as_encoded_bytes().starts_with(b"vt")),
             nerd_font: crate::theme::icons::nerd_font_installed,
         }
     }
@@ -87,6 +92,7 @@ impl DisplayOptions {
             is_tty,
             no_color: false,
             dumb: false,
+            no_hyperlinks: false,
             nerd_font: || true,
         };
         Self::build_for(config, cli, &term)
@@ -149,8 +155,8 @@ impl DisplayOptions {
         hyperlinks.enabled = match cli.hyperlinks_overridden() {
             Some(When::Always) => true,
             Some(When::Never) => false,
-            Some(When::Auto) => term.is_tty && !term.dumb,
-            None => hyperlinks.enabled && term.is_tty && !term.dumb,
+            Some(When::Auto) => term.is_tty && !term.dumb && !term.no_hyperlinks,
+            None => hyperlinks.enabled && term.is_tty && !term.dumb && !term.no_hyperlinks,
         };
         if cli.classify {
             classify = true;
@@ -444,6 +450,7 @@ mod tests {
             is_tty: true,
             no_color: false,
             dumb: false,
+            no_hyperlinks: false,
             nerd_font: || true,
         };
         let o = build(&[], tty());
@@ -482,6 +489,20 @@ mod tests {
             },
         );
         assert!(!o.color && !o.icons && !o.hyperlinks.enabled);
+        let console = || Terminal {
+            no_hyperlinks: true,
+            ..tty()
+        };
+        let o = build(&[], console());
+        assert!(
+            o.color && !o.hyperlinks.enabled,
+            "TERM=linux: colors yes, hyperlinks no"
+        );
+        assert!(
+            build(&["--hyperlinks=always"], console())
+                .hyperlinks
+                .enabled
+        );
         let pipe = || Terminal {
             is_tty: false,
             ..tty()

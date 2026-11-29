@@ -343,7 +343,7 @@ impl Walker {
         let root_ignored = status_for_path(&root_statuses, &canon_root) == Some(GitStatus::Ignored);
         let shared = Arc::new(Shared {
             root: self.path.clone(),
-            abs_root: std::path::absolute(&self.path).unwrap_or(self.path.clone()),
+            abs_root: crate::fs::entry::link_path(&self.path),
             canon_root,
             root_statuses: Arc::new(root_statuses),
             root_ignored,
