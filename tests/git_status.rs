@@ -347,3 +347,40 @@ fn changed_shows_only_changed_entries_and_their_parents() {
     let flat = repo.list(&repo.path(), &["--changed"]);
     assert!(flat.contains("nested") && !flat.contains("clean"), "{flat}");
 }
+
+#[test]
+fn no_git_opens_no_repository() {
+    let repo = Repo::new();
+    repo.write("nested/tracked", "changed\n");
+    let starts_with_mode = |out: &str| {
+        out.lines()
+            .find(|l| l.ends_with(" nested"))
+            .is_some_and(|l| l.starts_with('d'))
+    };
+    let with_git = repo.list(&repo.path(), &[]);
+    assert_eq!(status(&with_git, "nested"), Some('M'), "{with_git}");
+    for args in [&["--no-git"][..], &["--git", "--no-git"]] {
+        let out = repo.list(&repo.path(), args);
+        assert!(
+            !out.contains("Git") && starts_with_mode(&out),
+            "{args:?}: {out}"
+        );
+    }
+    std::fs::write(repo.0.join("config/elx/config.toml"), "git = false\n").unwrap();
+    let off = repo.list(&repo.path(), &[]);
+    assert!(!off.contains("Git") && starts_with_mode(&off), "{off}");
+    let back = repo.list(&repo.path(), &["--git"]);
+    assert_eq!(
+        status(&back, "nested"),
+        Some('M'),
+        "--git overrides the config: {back}"
+    );
+    let changed = repo
+        .command(env!("CARGO_BIN_EXE_elx"))
+        .args(["--changed"])
+        .arg(repo.path())
+        .output()
+        .unwrap();
+    assert_eq!(changed.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&changed.stderr).contains("--changed needs git status"));
+}

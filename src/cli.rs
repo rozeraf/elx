@@ -95,13 +95,17 @@ pub struct Cli {
     pub classify: bool,
 
     /// Do not respect .gitignore files (same as --git-ignore=show)
-    #[arg(
-        short = 'G',
-        long,
-        visible_alias = "nogit",
-        conflicts_with = "git_ignore"
-    )]
+    // `--nogit` is an old spelling, kept working but not shown next to the unrelated --no-git.
+    #[arg(short = 'G', long, alias = "nogit", conflicts_with = "git_ignore")]
     pub no_git_ignore: bool,
+
+    /// No git at all: no repository is opened, no git column, gitignored entries look like any other
+    #[arg(long, overrides_with = "git")]
+    pub no_git: bool,
+
+    /// Use git even if the config says git = false
+    #[arg(long, overrides_with = "no_git")]
+    pub git: bool,
 
     /// What to do with entries matched by .gitignore (overrides config)
     #[arg(long, value_name = "MODE", value_enum)]

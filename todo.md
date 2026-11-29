@@ -16,6 +16,7 @@ One commit per item (two small related ones may share).
 - [ ] Document that sorting is by code point (no locale collation, e.g. tr_TR).
 
 ### Code and build
+- [ ] Compute only what the settings use (design first). Today a listing that dims or hides gitignored entries (the default) runs a full git status for the listed path, although it needs only "is this ignored", which the exclude rules plus the index answer (`mark_ignored_scopes` already does that for scope paths). Likewise `--changed` needs only changed entries, and the git column only the statuses of shown entries plus directory summaries. Goal: each git need maps to the cheapest query, checked against `git status` in tests (tracked files under ignore patterns, nested repos, submodules, ignored parents).
 - [ ] Grid layout is O(entries × candidate columns), like GNU ls; the column bound uses the narrowest name, which only helps with long names. A one-pass layout (all column counts at once) if it ever matters.
 - [ ] Font-directory scan for `icons = "auto"` runs on every tty invocation: unbounded with many fonts.
 - [ ] Fewer allocations when formatting long/tree rows: ~10 µs of own time per line (`elx -Tla -u` on 223k entries: ~2.2 s user to /dev/null), from `format!`/`to_string` per cell and per painted span. Profile first (`perf`).

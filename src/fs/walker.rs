@@ -23,6 +23,8 @@ pub struct WalkOptions {
     pub count_hidden: bool,
     /// Keep the filesystem order (`--sort none`); the parallel walk does not preserve it.
     pub fs_order: bool,
+    /// Open repositories and compute git status (`DisplayOptions::git_status`).
+    pub git_status: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -82,6 +84,7 @@ struct Shared {
     cli_ignore: Gitignore,
     collapse: Gitignore,
     hide_git_ignored: bool,
+    git_status: bool,
     show_hidden: bool,
     max_depth: usize,
 }
@@ -259,7 +262,8 @@ impl Shared {
                 // outer repository's git status does not look into. Registered before its
                 // children are read, which happens only after this callback returns. The
                 // `.git` check is one stat per directory; only real repositories pay for discovery.
-                if path.join(".git").exists()
+                if self.git_status
+                    && path.join(".git").exists()
                     && let Some(repo) = find_repo(&entry.abs_path)
                 {
                     let canon = ctx.canon.join(name);
@@ -331,7 +335,7 @@ impl Walker {
         let canon_root = self.path.canonicalize().unwrap_or(self.path.clone());
         // Gitignore is decided by git status rather than by the walker's own .gitignore matching,
         // so tracked files that match a pattern stay visible, as in git.
-        let root_statuses = match find_repo(&canon_root) {
+        let root_statuses = match find_repo(&canon_root).filter(|_| self.opts.git_status) {
             Some(repo) => get_statuses(&repo, true, std::slice::from_ref(&canon_root)),
             None => HashMap::new(),
         };
@@ -348,6 +352,7 @@ impl Walker {
             cli_ignore: build_matcher(&self.path, &self.opts.cli_ignore_globs)?,
             collapse: build_matcher(&self.path, &self.opts.collapse_globs)?,
             hide_git_ignored: self.opts.git_ignore == GitIgnoreMode::Hide && !root_ignored,
+            git_status: self.opts.git_status,
             show_hidden: self.opts.show_hidden,
             max_depth: self.opts.max_depth,
         });
@@ -532,6 +537,7 @@ mod tests {
                 collapse_globs: vec!["collapsed".into()],
                 count_hidden: true,
                 fs_order: false,
+                git_status: true,
             },
         );
         walker.collect().unwrap().1.hidden

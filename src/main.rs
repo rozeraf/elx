@@ -157,6 +157,14 @@ fn run() -> Result<()> {
         return Ok(());
     }
     let options = DisplayOptions::new(&config, &args);
+    if args.changed && !options.git_status {
+        <Cli as clap::CommandFactory>::command()
+            .error(
+                clap::error::ErrorKind::ArgumentConflict,
+                "--changed needs git status, which is off (--no-git or git = false in the config)",
+            )
+            .exit();
+    }
     if args.print_config {
         print!(
             "{}",
@@ -227,7 +235,9 @@ fn run() -> Result<()> {
     // ls -R names every directory, the first one included.
     let with_headers = args.paths.len() > 1 || args.recursive;
     if !files.is_empty() {
-        add_file_statuses(&mut files);
+        if options.git_status {
+            add_file_statuses(&mut files);
+        }
         if args.total_size {
             errors += fs::size::fill(&mut files);
         }
@@ -332,6 +342,7 @@ fn list_directory(
             collapse_globs: options.collapse_globs.clone(),
             count_hidden: options.hidden_summary,
             fs_order: sort_opts.by == config::SortKey::None,
+            git_status: options.git_status,
         },
     );
     if args.changed && git::find_repo(path).is_none() {
@@ -449,6 +460,7 @@ color = {color}
 classify = {classify}
 one_per_line = {one_per_line}
 git_ignore = {git_ignore}
+git_status = {git_status}  # computed only when something shows it; off with --no-git
 show_hidden = {show_hidden}
 ignore_files = {ignore_files}
 ignore = {ignore:?}
@@ -494,6 +506,7 @@ dotfiles_first = {dotfiles_first}
         classify = options.classify,
         one_per_line = options.one_per_line,
         git_ignore = value_name(options.git_ignore),
+        git_status = options.git_status,
         show_hidden = options.show_hidden,
         ignore_files = options.ignore_files,
         ignore = options.ignore_globs,

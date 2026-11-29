@@ -211,6 +211,9 @@ pub struct Config {
     pub color: bool,
     #[serde(default)]
     pub hyperlinks: HyperlinkConfig,
+    /// `false`: never open a repository; no git column, nothing dimmed or hidden as gitignored.
+    #[serde(default = "default_true")]
+    pub git: bool,
     #[serde(default)]
     pub git_ignore: GitIgnoreMode,
     #[serde(default)]
@@ -246,6 +249,7 @@ impl Default for Config {
             icons: When::Auto,
             color: true,
             hyperlinks: HyperlinkConfig::default(),
+            git: true,
             git_ignore: GitIgnoreMode::Dim,
             ignore: Vec::new(),
             collapse: default_collapse(),
@@ -522,6 +526,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "icons",
     "color",
     "hyperlinks",
+    "git",
     "git_ignore",
     "ignore",
     "collapse",
@@ -649,6 +654,10 @@ icons = "auto"
 
 # Use colors in output
 color = true
+
+# Git status (the git column, dimmed/hidden gitignored entries, --changed). It is computed only
+# when something shows it; false turns it off entirely, like --no-git.
+git = true
 
 # Entries matched by .gitignore: "hide", "dim" (shown greyed out) or "show"
 git_ignore = "dim"

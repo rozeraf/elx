@@ -105,6 +105,19 @@ directory. A per-project `.elxignore` file works like `.gitignore` without needi
 repository. A footer says what was left out and which flag shows it
 (`3 hidden: 2 dotfiles (-a), 1 gitignored (-G)`); `-u` turns every filter off.
 
+### Git status and speed
+
+Git status is computed only when something shows it: the git column in the long views,
+dimmed or hidden gitignored entries, `--changed`, sorting by `git_status`. In a big repository
+it is most of the time a listing takes, so:
+
+```toml
+git_ignore = "show"   # grid and tree no longer need git status; -l still shows the git column
+```
+
+`git = false` (or `--no-git` for one command) turns git off entirely: no repository is opened,
+no git column, nothing is treated as gitignored. `--git` turns it back on for one command.
+
 ### Keep trees short
 
 ```toml

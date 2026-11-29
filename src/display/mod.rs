@@ -8,7 +8,7 @@ pub use formatter::{Cell, Column, ColumnFormatter};
 use crate::cli::Cli;
 use crate::config::{
     Config, GitIgnoreMode, GroupDirs, HyperlinkConfig, ModeOverrides, PermissionsFormat,
-    SortConfig, When,
+    SortConfig, SortKey, When,
 };
 use std::io::{IsTerminal, stderr, stdout};
 use terminal_size::{Width, terminal_size};
@@ -59,6 +59,9 @@ pub struct DisplayOptions {
     pub hidden_summary: bool,
     pub permissions_format: PermissionsFormat,
     pub bytes: bool,
+    /// Compute git status: git is on and something shows it (the git column, dim/hide, --changed,
+    /// git_status sorting). Off, no repository is opened at all.
+    pub git_status: bool,
     /// `[long]` columns, headers and autohide, for the long and tree views.
     pub columns: Vec<Column>,
     pub headers: bool,
@@ -191,6 +194,25 @@ impl DisplayOptions {
             permissions_format = PermissionsFormat::Octal;
         }
 
+        let git_on = if cli.no_git {
+            false
+        } else {
+            cli.git || config.git
+        };
+        let mut columns = config.long.columns.clone();
+        if !git_on {
+            // Nothing is known about git: hiding or dimming "ignored" entries would be a guess.
+            git_ignore = GitIgnoreMode::Show;
+            columns.retain(|c| *c != Column::Git);
+        }
+        let git_sort =
+            [Some(sort.by), sort.secondary_by, cli.sort].contains(&Some(SortKey::GitStatus));
+        let git_status = git_on
+            && (cli.changed
+                || git_ignore != GitIgnoreMode::Show
+                || git_sort
+                || (long_view && columns.contains(&Column::Git)));
+
         Self {
             icons,
             color,
@@ -207,7 +229,8 @@ impl DisplayOptions {
             hidden_summary: config.show_hidden_summary && is_tty,
             permissions_format,
             bytes: cli.bytes,
-            columns: config.long.columns.clone(),
+            git_status,
+            columns,
             headers: config.long.headers,
             autohide_columns: config.long.autohide_columns,
             sort,
@@ -473,6 +496,41 @@ mod tests {
         let o = build(&["--color", "--no-color"], tty());
         assert!(!o.color, "the later flag wins");
         assert!(!build(&["--icons=never"], tty()).icons);
+    }
+
+    #[test]
+    fn git_status_is_computed_only_when_something_shows_it() {
+        let build = |cfg: &Config, args: &[&str]| {
+            let cli =
+                Cli::try_parse_from(std::iter::once("elx").chain(args.iter().copied())).unwrap();
+            DisplayOptions::build(cfg, &cli, true)
+        };
+        let cfg = Config::default();
+        assert!(build(&cfg, &[]).git_status, "dim needs the ignored entries");
+        assert!(!build(&cfg, &["-G"]).git_status, "nothing shows it");
+        assert!(build(&cfg, &["-G", "-l"]).git_status, "the git column");
+        assert!(build(&cfg, &["-G", "--changed"]).git_status);
+        assert!(build(&cfg, &["-G", "--sort", "git_status"]).git_status);
+        let mut no_git_column = Config::default();
+        no_git_column
+            .long
+            .columns
+            .retain(|c| *c != super::Column::Git);
+        assert!(!build(&no_git_column, &["-G", "-l"]).git_status);
+
+        let off = build(&cfg, &["-l", "--no-git"]);
+        assert!(!off.git_status && off.git_ignore == GitIgnoreMode::Show);
+        assert!(!off.columns.contains(&super::Column::Git));
+        let config_off = Config {
+            git: false,
+            ..Default::default()
+        };
+        assert!(!build(&config_off, &["-l"]).git_status);
+        assert!(build(&config_off, &["-l", "--git"]).git_status);
+        assert!(
+            !build(&cfg, &["--git", "--no-git", "-l"]).git_status,
+            "the later one wins"
+        );
     }
 
     #[test]

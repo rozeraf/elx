@@ -83,7 +83,8 @@ of `--x` and `--no-x` wins.
 |---|---|
 | `-a`, `--all`, `-A`, `--almost-all` | Show dotfiles. Activates the `[all]` config section. `-A` is the same as `-a`: elx never lists `.` and `..`. |
 | `-aa`, `-u`, `--unrestricted` | Disable all filtering: dotfiles shown, gitignore `show`, `.ignore`/`.elxignore` off, config ignore patterns off. `--ignore` from the command line still applies. Also activates `[all]`. |
-| `-G`, `--no-git-ignore` (alias `--nogit`) | Same as `--git-ignore show`. Conflicts with `--git-ignore`. |
+| `-G`, `--no-git-ignore` (hidden alias `--nogit`) | Same as `--git-ignore show`. Conflicts with `--git-ignore`. |
+| `--no-git`, `--git` | `--no-git`: no git at all, as if there were no repository: no repository is opened, no git column, gitignored entries look like any other (`git_ignore` becomes `show`). `--changed` with it is a command-line error. `--git` turns git back on over `git = false` in the config; the later of the two wins. |
 | `--git-ignore <hide\|dim\|show>` | What to do with gitignored entries (section 5.2). |
 | `--ignore <GLOBS>` | Extra ignore patterns, comma-separated or repeated, gitignore syntax. Appended after config patterns, so they win over them. |
 | `--no-config-ignore` | Drop `ignore` patterns that come from the config (including mode sections). |
@@ -163,6 +164,7 @@ break scripts or prompts that call elx.
 | `icons` | `"auto"\|"always"\|"never"` or bool | `"auto"` | Nerd Font icons before names (see `--icons`); `true` = always, `false` = never. |
 | `color` | bool | `true` | ANSI colors. |
 | `classify` | bool | `false` | Indicators as `-F`. |
+| `git` | bool | `true` | `false`: as `--no-git`. |
 | `git_ignore` | `"hide"\|"dim"\|"show"` or bool | `"dim"` | Gitignored entries; `true` = `hide`, `false` = `show` (pre-0.2 format). |
 | `ignore` | list of patterns | `[]` | Ignore patterns, gitignore syntax (section 5.3). |
 | `collapse` | list of patterns | dependency/build/VCS dirs | Tree collapse patterns (section 6.3). Default: `.git`, `node_modules`, `target`, `.venv`, `venv`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `.tox`, `.gradle`, `.next`, `.nuxt`, `.svelte-kit`, `.terraform`, `.zig-cache`, `zig-cache`, `.direnv`. Setting it replaces the list; `[]` expands everything. |
@@ -473,6 +475,9 @@ order the filesystem returns (`read_dir`), like `ls -U`.
   ignored (`!`), conflicts (`U`).
 - Git status is computed only for the listed path (a pathspec), not the whole repository, so
   `elx some/subdir` stays fast in a large repository.
+- It is computed only when something uses it: the git column (`-l`, `-lT`, when `[long] columns`
+  has `git`), `git_ignore = "dim"` or `"hide"`, `--changed`, sorting by `git_status`. So
+  `elx -G` in the grid or tree view opens no repository. `--no-git` / `git = false` never do.
 - Directories get a summary status: `M` if any descendant is conflicted/modified/added/deleted, otherwise `?`
   if any descendant is untracked. Ignored descendants do not mark the directory.
 - An entry inside an ignored directory is ignored.
