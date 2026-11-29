@@ -190,11 +190,15 @@ impl Palette {
     pub fn to_toml(&self) -> String {
         let mut out = String::from("[colors]\n");
         for ((_, key, _), text) in ROLES.iter().zip(&self.texts) {
-            out.push_str(&format!("{key} = \"{text}\"\n"));
+            out.push_str(&format!("{key} = {}\n", super::icons::toml_string(text)));
         }
         out.push_str("\n[colors.extensions]\n");
         for (extension, (text, _)) in &self.extensions {
-            out.push_str(&format!("{} = \"{text}\"\n", toml_key(extension)));
+            out.push_str(&format!(
+                "{} = {}\n",
+                toml_key(extension),
+                super::icons::toml_string(text)
+            ));
         }
         out
     }
@@ -388,6 +392,21 @@ mod tests {
         from_template.apply(&config.theme.colors, "theme.colors", &mut problems);
         assert!(problems.is_empty(), "{problems:?}");
         assert_eq!(from_template.texts, builtin.texts);
+    }
+
+    #[test]
+    fn printed_styles_stay_valid_toml() {
+        let mut palette = Palette::builtin();
+        palette.apply(
+            &colors("[colors]\ndir = \"bold\\nred\"\n"),
+            "colors",
+            &mut Vec::new(),
+        );
+        let mut reloaded = Palette::builtin();
+        let mut problems = Vec::new();
+        reloaded.apply(&colors(&palette.to_toml()), "colors", &mut problems);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(reloaded.style(Role::Dir), palette.style(Role::Dir));
     }
 
     #[test]

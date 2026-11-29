@@ -483,7 +483,7 @@ pub fn template_section() -> String {
 }
 
 /// A TOML basic string; non-ASCII characters are escaped so the file reads without a Nerd Font.
-fn toml_string(text: &str) -> String {
+pub(crate) fn toml_string(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
         match c {

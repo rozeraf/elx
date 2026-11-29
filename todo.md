@@ -7,21 +7,17 @@ One commit per item (two small related ones may share).
 
 ### Features
 - [ ] Locale-aware month names (now always English `%b`).
-
+- [ ] Entries whose metadata cannot be read (a `drw-` directory) are dropped; `ls` lists them as `?????????`. Needs `Entry.metadata` to become optional across columns, sorting, icons and filters: discuss first (architecture).
 - [ ] Escape invisible Cf characters (U+200B, U+FEFF): look-alike names.
 - [ ] Honour `COLUMNS` for the grid when piped with `one_per_line = false`.
 - [ ] `--total-size`: mark partial totals (unreadable parts) in the listing.
 - [ ] No hyperlinks for `TERM=linux`/`vt100`; hyperlinks for `elx ../x` keep `..` and have no hostname (matters over ssh).
 - [ ] Hidden-entries footer may blame the wrong reason (`.elxignore` + gitignored counted under `-G`; anything unexplained under `-u`).
-- [ ] `--print-theme` writes style texts unescaped (use `toml_string`).
 - [ ] Document that sorting is by code point (no locale collation, e.g. tr_TR).
 
-- [ ] Entries whose metadata cannot be read (a `drw-` directory) are dropped; `ls` lists them as `?????????`. Needs `Entry.metadata` to become optional across columns, sorting, icons and filters: discuss first (architecture).
-
-- [ ] Grid layout is O(entries × candidate columns), like GNU ls; the column bound now uses the narrowest name, which only helps with long names. A one-pass layout (all column counts at once) if it ever matters.
-
 ### Code and build
+- [ ] AUR `elx-bin`: PKGBUILD installing the release asset `elx-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` (checksum from its `.b2` asset), `provides=(elx)`, `conflicts=(elx)`; after the first release that has the asset (0.4.0).
+- [ ] Grid layout is O(entries × candidate columns), like GNU ls; the column bound uses the narrowest name, which only helps with long names. A one-pass layout (all column counts at once) if it ever matters.
 - [ ] Font-directory scan for `icons = "auto"` runs on every tty invocation: unbounded with many fonts.
 - [ ] Fewer allocations when formatting long/tree rows: ~10 µs of own time per line (`elx -Tla -u` on 223k entries: ~2.2 s user to /dev/null), from `format!`/`to_string` per cell and per painted span. Profile first (`perf`).
 - [ ] Release profile: consider `lto = "thin"` (binary is ~10 MB, mostly gix).
-- [ ] AUR `elx-bin`: PKGBUILD installing the release asset `elx-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` (checksum from its `.b2` asset), `provides=(elx)`, `conflicts=(elx)`; after the first release that has the asset (0.4.0).
