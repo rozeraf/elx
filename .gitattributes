@@ -1,3 +1,4 @@
 # Development notes, not part of release archives (git archive, GitHub tarballs).
 CLAUDE.md export-ignore
 todo.md export-ignore
+scripts/ export-ignore

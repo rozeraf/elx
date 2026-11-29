@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Runs the test binaries as root inside a rootless podman container.
+set -euo pipefail
+
+IMAGE=elx-test-root
+BASE=docker.io/library/archlinux:base-devel
+
+usage() {
+    cat <<EOF
+Usage: scripts/test-as-root [--rebuild-image] [TEST_FILTER...]
+
+Builds the test binaries on the host (cargo test --no-run), then runs each of them as uid 0
+in a rootless podman container, with the repository mounted read-only at the same path.
+Container root has CAP_DAC_OVERRIDE over files it creates, so the code paths that only
+root takes (stat inside a directory without search permission, ...) run for real.
+
+The image $IMAGE is $BASE plus git; it is built on first use.
+
+  --rebuild-image   build the image again (picks up a newer base or git)
+  TEST_FILTER       passed to every test binary, like cargo test FILTER
+  -h, --help        this help
+EOF
+}
+
+rebuild=0
+filters=()
+for arg in "$@"; do
+    case "$arg" in
+        -h | --help) usage; exit 0 ;;
+        --rebuild-image) rebuild=1 ;;
+        *) filters+=("$arg") ;;
+    esac
+done
+
+command -v podman >/dev/null || { echo "podman not found (pacman -S podman)" >&2; exit 1; }
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+if [[ $rebuild == 1 ]] || ! podman image exists "$IMAGE"; then
+    printf 'FROM %s\nRUN pacman -Sy --noconfirm --needed git && pacman -Scc --noconfirm\n' "$BASE" |
+        podman build -t "$IMAGE" -f - .
+fi
+
+# "Executable unittests src/main.rs (target/debug/deps/elx-...)" -> the path in parentheses.
+mapfile -t bins < <(cargo test --no-run 2>&1 | sed -n 's/^ *Executable .*(\(.*\))$/\1/p')
+[[ ${#bins[@]} -gt 0 ]] || { echo "no test binaries found" >&2; exit 1; }
+
+failed=0
+for bin in "${bins[@]}"; do
+    echo "== $bin (as root)"
+    podman run --rm --network=none -v "$root:$root:ro" -w "$root" \
+        -e GIT_CONFIG_NOSYSTEM=1 "$IMAGE" "$root/$bin" "${filters[@]}" || failed=1
+done
+exit "$failed"

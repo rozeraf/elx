@@ -19,6 +19,9 @@ filtering via `ignore`, layered config via `figment`.
 - Integration tests are in `tests/` (one file per topic: `git_status.rs`, `filtering.rs`, `theme.rs`, `print_config.rs`, ...); unit tests sit next to the code.
 - `cargo fmt --check` and `cargo clippy --all-targets` are clean; keep them that way.
 
+## Scripts
+- `scripts/test-as-root [FILTER]`: runs the test binaries as uid 0 in rootless podman (image `elx-test-root` = archlinux:base-devel + git, built on first use), for the code paths only root takes.
+
 ## Git workflow
 - `main` = latest release, tagged `vX.Y.Z`. `dev` = integration branch; all work happens there (or in a feature branch off it).
 - Conventional Commits. Commit on your own after each verified, logically complete step: one commit per fix or feature (two small related ones may share a commit).
