@@ -29,8 +29,8 @@ fn print_config_shows_merged_settings() {
         "ignore = [\"*.log\", \"*.tmp\"]",
         "collapse = [\"target\"]",
         "icons = false",
-        "by = \"modified\"",
-        "reverse = true",
+        "by = \"modified\"  # descending (-t, -S)",
+        "reverse = false",
     ] {
         assert!(
             stdout.lines().any(|l| l == line),

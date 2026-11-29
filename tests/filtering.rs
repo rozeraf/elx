@@ -232,6 +232,41 @@ fn total_size_feeds_size_bounds_and_bytes_shows_exact_sizes() {
 }
 
 #[test]
+fn time_and_size_shorthands_break_ties_by_name_a_to_z() {
+    use std::time::{Duration, SystemTime};
+    let fixture = Fixture::new(&["b", "a", "c", "z"], "");
+    let base = SystemTime::now() - Duration::from_secs(3600);
+    for (name, age) in [("a", 0), ("b", 0), ("c", 0), ("z", 60)] {
+        let file = std::fs::File::options()
+            .write(true)
+            .open(fixture.0.join("files").join(name))
+            .unwrap();
+        file.set_modified(base + Duration::from_secs(age)).unwrap();
+    }
+    fixture.write("big", "xxxx");
+    let names = |args: &[&str]| {
+        let output = fixture.run(&[&["-1"], args].concat());
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .split_whitespace()
+            .filter(|n| *n != "big")
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names(&["-t"]),
+        ["z", "a", "b", "c"],
+        "newest first, ties A→Z"
+    );
+    assert_eq!(
+        names(&["-tr"]),
+        ["c", "b", "a", "z"],
+        "-r reverses everything"
+    );
+    assert_eq!(names(&["-S"]), ["a", "b", "c", "z"], "same size, A→Z");
+}
+
+#[test]
 fn time_bounds_use_the_modification_time() {
     use std::time::{Duration, SystemTime};
     let fixture = Fixture::new(&["new.txt", "old.txt", "sub/old.txt"], "");

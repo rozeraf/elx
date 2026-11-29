@@ -4,6 +4,9 @@ use crate::fs::entry::Entry;
 #[derive(Debug, Clone)]
 pub struct SortOptions {
     pub by: SortKey,
+    /// `-t`/`-S`: the primary key sorts newest/largest first. Unlike `reverse`, ties on it still
+    /// go A→Z, as in ls.
+    pub by_descending: bool,
     pub secondary_by: Option<SortKey>,
     pub ignore_case: bool,
     pub reverse: bool,
@@ -15,6 +18,7 @@ impl From<&SortConfig> for SortOptions {
     fn from(c: &SortConfig) -> Self {
         Self {
             by: c.by,
+            by_descending: false,
             secondary_by: c.secondary_by,
             ignore_case: c.ignore_case,
             reverse: c.reverse,
@@ -183,7 +187,11 @@ fn compare_entries(
     }
 
     let flip = |o: Ordering| if opts.reverse { o.reverse() } else { o };
-    let primary = flip(cmp_by_key(a, ka, b, kb, opts.by));
+    let mut primary = cmp_by_key(a, ka, b, kb, opts.by);
+    if opts.by_descending {
+        primary = primary.reverse();
+    }
+    let primary = flip(primary);
     if primary != Ordering::Equal {
         return primary;
     }

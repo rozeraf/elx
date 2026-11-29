@@ -454,8 +454,8 @@ Comparison order for two entries:
 Keys: `name` (string, case-insensitive by default), `name_natural` (digit runs compared as
 numbers: `v2 < v10`), `extension` (then name), `size`, `modified`, `created`,
 `git_status` (U, M, A, D, ?, !, clean), `none` (filesystem order).
-`-t` and `-S` set `reverse` so that the natural "newest/largest first" order comes out;
-`-r` then flips whatever is in effect. In tree view every directory's children are sorted the same
+`-t` and `-S` sort their key descending (newest/largest first) without touching `reverse`, so ties
+still go by name A→Z, as in ls; `-r` then reverses the whole order, ties included. In tree view every directory's children are sorted the same
 way. Entries whose keys are equal (same size, same time, names equal but for case) are ordered by
 the exact name, also reversed by `-r`, so the order never depends on the walk. `none` keeps the
 order the filesystem returns (`read_dir`), like `ls -U`.

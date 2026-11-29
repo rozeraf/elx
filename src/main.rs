@@ -394,7 +394,7 @@ show_hidden_summary = {summary}
 permissions_format = {permissions}
 
 [sort]
-by = {by}
+by = {by}{descending}
 {secondary}
 ignore_case = {ignore_case}
 reverse = {reverse}
@@ -414,6 +414,11 @@ dotfiles_first = {dotfiles_first}
         summary = options.hidden_summary,
         permissions = value_name(options.permissions_format),
         by = value_name(sort.by),
+        descending = if sort.by_descending {
+            "  # descending (-t, -S)"
+        } else {
+            ""
+        },
         ignore_case = sort.ignore_case,
         reverse = sort.reverse,
         group_dirs = value_name(sort.group_dirs),
@@ -468,7 +473,7 @@ fn build_sort_options(cli: &Cli, options: &DisplayOptions) -> SortOptions {
         opts.by = key;
     }
     if shorthand_forces_reverse {
-        opts.reverse = true;
+        opts.by_descending = true;
     }
     // Like ls: -r flips whatever order is in effect, so -tr lists oldest first.
     if cli.reverse {
@@ -543,12 +548,14 @@ mod tests {
     use crate::config::Config;
     use clap::Parser;
 
-    fn reverse(args: &[&str], config_reverse: bool) -> bool {
+    /// (`by_descending`, `reverse`)
+    fn order(args: &[&str], config_reverse: bool) -> (bool, bool) {
         let cli = Cli::try_parse_from(std::iter::once("elx").chain(args.iter().copied())).unwrap();
         let mut config = Config::default();
         config.sort.reverse = config_reverse;
         let options = crate::display::DisplayOptions::new(&config, &cli);
-        build_sort_options(&cli, &options).reverse
+        let opts = build_sort_options(&cli, &options);
+        (opts.by_descending, opts.reverse)
     }
 
     #[test]
@@ -571,11 +578,11 @@ mod tests {
 
     #[test]
     fn reverse_flag_flips_the_effective_order() {
-        assert!(!reverse(&[], false));
-        assert!(reverse(&["-r"], false));
-        assert!(reverse(&["-t"], false));
-        assert!(!reverse(&["-tr"], false));
-        assert!(!reverse(&["-Sr"], false));
-        assert!(!reverse(&["-r"], true));
+        assert_eq!(order(&[], false), (false, false));
+        assert_eq!(order(&["-r"], false), (false, true));
+        assert_eq!(order(&["-t"], false), (true, false));
+        assert_eq!(order(&["-tr"], false), (true, true));
+        assert_eq!(order(&["-Sr"], false), (true, true));
+        assert_eq!(order(&["-r"], true), (false, false));
     }
 }

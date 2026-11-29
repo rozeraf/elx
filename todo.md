@@ -10,7 +10,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Security
 
 ### Bugs
-- [ ] `-t`/`-S` order ties Z→A: the implied reverse also flips the name tie-break; SPEC §7 says only `-r` does.
 - [ ] `--total-size` is quadratic in the number of top-level directories (nested-root check, `roots.iter().any` per directory).
 - [ ] `--total-size` counts a bind mount of the same file system twice (mountinfo is checked only on a device change), and drops walk errors silently (deep trees → 0, exit 0).
 - [ ] Size rounding: 1048575 B shows `1024.0 K` instead of `1.0 M`.
