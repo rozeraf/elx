@@ -195,7 +195,11 @@ fn compare_entries(
     }
     // Like ls, equal keys (same size, same mtime, names equal but for case) fall back to the
     // exact name, so the order does not depend on the order the parallel walk found entries in.
-    flip(a.name.cmp(&b.name))
+    flip(
+        a.name
+            .cmp(&b.name)
+            .then_with(|| a.raw_name.cmp(&b.raw_name)),
+    )
 }
 
 pub fn sort_entries(entries: &mut Vec<Entry>, opts: &SortOptions) {

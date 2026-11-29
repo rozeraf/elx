@@ -126,11 +126,13 @@ fn run() -> Result<()> {
             // Operands sort by the path as given, like ls (elx z/a b lists b first).
             Ok(mut entry) if path.is_dir() && !args.directory => {
                 entry.name = path.to_string_lossy().into_owned();
+                entry.raw_name = path.clone().into_os_string();
                 dirs.push(entry);
             }
             Ok(mut entry) => {
                 // Show file operands as given, like ls (elx src/main.rs prints src/main.rs).
                 entry.name = path.to_string_lossy().into_owned();
+                entry.raw_name = path.clone().into_os_string();
                 files.push(entry);
             }
             Err(err) => {
@@ -171,7 +173,7 @@ fn run() -> Result<()> {
             writeln!(
                 out,
                 "{}:",
-                display::formatter::escape_terminal_text(&dir.path.to_string_lossy())
+                display::formatter::escape_terminal_os(dir.path.as_os_str())
             )?;
         }
         // Walk errors go to stderr while the walk runs: show everything before them first.
@@ -314,7 +316,7 @@ fn render_sections(
         writeln!(
             out,
             "{}:",
-            display::formatter::escape_terminal_text(&path.to_string_lossy())
+            display::formatter::escape_terminal_os(path.as_os_str())
         )?;
         render_sections(out, children, args, config, options, theme)?;
     }

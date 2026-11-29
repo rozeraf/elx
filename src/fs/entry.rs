@@ -8,7 +8,10 @@ pub struct Entry {
     pub path: PathBuf,
     pub abs_path: PathBuf,
     pub metadata: Metadata,
+    /// Lossy (`\u{fffd}` for bytes that are not UTF-8), for sorting and icon lookups.
     pub name: String,
+    /// The name as on disk; what is displayed, with invalid bytes escaped.
+    pub raw_name: std::ffi::OsString,
     pub link_target: Option<PathBuf>,
     /// Symlink whose target is a directory; grouped with directories like `ls --group-directories-first`.
     pub links_to_dir: bool,
@@ -37,10 +40,8 @@ impl Entry {
     /// The walker knows the absolute path already; `std::path::absolute` costs a `getcwd`.
     pub fn with_abs_path(path: PathBuf, abs_path: PathBuf) -> std::io::Result<Self> {
         let metadata = std::fs::symlink_metadata(&path)?;
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.display().to_string());
+        let raw_name = path.file_name().unwrap_or(path.as_os_str()).to_os_string();
+        let name = raw_name.to_string_lossy().into_owned();
 
         let link_target = if metadata.file_type().is_symlink() {
             std::fs::read_link(&path).ok()
@@ -61,6 +62,7 @@ impl Entry {
             abs_path,
             metadata,
             name,
+            raw_name,
             link_target,
             children: None,
             git_status: None,

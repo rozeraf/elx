@@ -82,3 +82,21 @@ fn styling_and_hyperlinks_use_escaped_labels_and_encoded_paths() {
         assert_eq!(output.lines().count(), 2);
     }
 }
+
+#[test]
+fn names_that_are_not_utf8_show_their_bytes() {
+    use std::os::unix::ffi::OsStrExt;
+    let fixture = Fixture::new();
+    let files = fixture.0.join("files");
+    for name in [&b"bad\xffname"[..], b"bad\xfename"] {
+        std::fs::write(files.join(std::ffi::OsStr::from_bytes(name)), "").unwrap();
+    }
+    std::fs::write(files.join("real\\xffname"), "").unwrap();
+    for view in ["-1", "-l", "-T"] {
+        let out = fixture.output(&[view]);
+        for shown in ["bad\\xffname", "bad\\xfename", "real\\\\xffname"] {
+            assert!(out.contains(shown), "{view}: {shown} in {out}");
+        }
+        assert!(!out.contains('\u{fffd}'), "{view}: {out}");
+    }
+}

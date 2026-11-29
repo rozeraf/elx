@@ -27,6 +27,21 @@ pub enum Column {
     Git,
 }
 
+/// `escape_terminal_text` for names as stored on disk: bytes that are not UTF-8 become `\xNN`
+/// (a real backslash is `\\`, so this cannot be confused with a name containing `\xff`).
+pub fn escape_terminal_os(text: &std::ffi::OsStr) -> String {
+    use std::fmt::Write;
+    use std::os::unix::ffi::OsStrExt;
+    let mut out = String::new();
+    for chunk in text.as_bytes().utf8_chunks() {
+        out.push_str(&escape_terminal_text(chunk.valid()));
+        for byte in chunk.invalid() {
+            let _ = write!(out, "\\x{byte:02x}");
+        }
+    }
+    out
+}
+
 /// Escape terminal controls and bidirectional formatting without changing filesystem paths.
 pub fn escape_terminal_text(text: &str) -> String {
     let mut escaped = String::new();
@@ -336,7 +351,7 @@ pub(crate) fn name_cell(
         }
         width += icon.width() + 1;
     }
-    let safe_name = escape_terminal_text(&entry.name);
+    let safe_name = escape_terminal_os(&entry.raw_name);
     width += safe_name.width();
     content.push_str(&colored_name(theme, options, entry, &safe_name));
     let target = entry.link_target.as_ref().filter(|_| show_target);
@@ -347,7 +362,7 @@ pub(crate) fn name_cell(
         width += suffix.len();
     }
     if let Some(target) = target {
-        let target = escape_terminal_text(&target.to_string_lossy());
+        let target = escape_terminal_os(target.as_os_str());
         width += target.width() + 4;
         if options.color {
             let _ = write!(
@@ -519,6 +534,17 @@ mod tests {
             "файл界\\n\\r\\t\\u{1b}\\u{7}\\u{9b}\\u{202e}"
         );
         assert_ne!(escape_terminal_text("a\n"), escape_terminal_text("a\\n"));
+    }
+
+    #[test]
+    fn invalid_utf8_bytes_are_escaped_unambiguously() {
+        use super::escape_terminal_os;
+        use std::os::unix::ffi::OsStrExt;
+        let os = |b: &[u8]| std::ffi::OsStr::from_bytes(b).to_os_string();
+        assert_eq!(escape_terminal_os(&os(b"bad\xffname")), "bad\\xffname");
+        assert_eq!(escape_terminal_os(&os(b"bad\\xffname")), "bad\\\\xffname");
+        assert_eq!(escape_terminal_os(&os("файл\n".as_bytes())), "файл\\n");
+        assert_eq!(escape_terminal_os(&os(b"\xc3\x28")), "\\xc3(");
     }
 
     #[test]

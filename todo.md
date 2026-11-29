@@ -11,7 +11,6 @@ One commit per item (two small related ones may share).
 
 ### Features
 - [ ] Locale-aware month names (now always English `%b`).
-- [ ] Non-UTF-8 names are shown lossily (`bad�name`); escape them like ls (`'bad'$'\377''name'`).
 
 ### Code and build
 - [ ] Linux only: say so plainly or remove the fake `cfg(unix)` guards (unix traits are imported unconditionally anyway).
