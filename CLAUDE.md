@@ -74,5 +74,6 @@ filtering via `ignore`, layered config via `figment`.
 
 ## Context files
 - `SPEC.md`: full behaviour specification; update it together with any user-visible change.
+- `docs/config.md`: user guide to the config and themes; update it when config keys, layering or theme behaviour change. Its TOML examples must load without warnings.
 - `todo.md`: task checklist.
 - `CLAUDE.md` and `todo.md` are `export-ignore` (`.gitattributes`): not in release archives.

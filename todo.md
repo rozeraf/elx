@@ -3,10 +3,6 @@
 Done items are removed; the history is in `git log` and `CHANGELOG.md`.
 One commit per item (two small related ones may share).
 
-## Next
-
-- [ ] User guide to the config as a `.md` document: how to read, write and debug a config without reading SPEC — layers and precedence, mode sections, filters and profiles, env vars, `--print-config`; themes: theme files, `--theme`/`--no-theme`, style syntax, roles, icons, `--print-theme` as a starting point. Worked examples.
-
 ## Later
 
 ### Features

@@ -125,6 +125,7 @@ names in terminals that support OSC 8) can be limited by entry type in `[hyperli
 
 ## Documentation
 
+- [docs/config.md](docs/config.md): configuration guide: how settings combine, recipes, filters, themes and icons.
 - [SPEC.md](SPEC.md): the full behaviour, flag by flag and key by key.
 - [CHANGELOG.md](CHANGELOG.md): release notes, also on the GitHub releases page.
 
