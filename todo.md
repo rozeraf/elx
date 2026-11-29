@@ -10,8 +10,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Security
 
 ### Bugs
-- [ ] `--total-size` is quadratic in the number of top-level directories (nested-root check, `roots.iter().any` per directory).
-- [ ] `--total-size` counts a bind mount of the same file system twice (mountinfo is checked only on a device change), and drops walk errors silently (deep trees → 0, exit 0).
 - [ ] Size rounding: 1048575 B shows `1024.0 K` instead of `1.0 M`.
 - [ ] `-lR` builds a new `ColumnFormatter` (and passwd cache) per section: 3× slower than `-lT`.
 - [ ] Walk errors without a path (`elx -R /` → `elx: Input/output error`).

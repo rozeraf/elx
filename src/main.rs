@@ -159,7 +159,7 @@ fn run() -> Result<()> {
     if !files.is_empty() {
         add_file_statuses(&mut files);
         if args.total_size {
-            fs::size::fill(&mut files);
+            errors += fs::size::fill(&mut files);
         }
         sort_entries(&mut files, &sort_opts);
         render_entries(&mut out, files, &args, &config, &options, &theme)?;
@@ -287,10 +287,10 @@ fn list_directory(
         newer: args.newer,
         older: args.older,
     };
-    let (mut entries, stats) = walker.collect()?;
+    let (mut entries, mut stats) = walker.collect()?;
     // Before the filters: --larger/--smaller and -S use the totals.
     if args.total_size {
-        fs::size::fill(&mut entries);
+        stats.errors += fs::size::fill(&mut entries);
     }
     let mut entries = filter.apply(entries);
     sort_entries(&mut entries, sort_opts);

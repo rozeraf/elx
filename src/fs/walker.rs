@@ -113,7 +113,7 @@ enum Found {
 
 /// Like ls: `cannot open directory 'x': Permission denied`, without repeating the path or the
 /// errno that `ignore` and `std::io` add.
-fn describe_walk_error(err: &ignore::Error) -> String {
+pub(crate) fn describe_walk_error(err: &ignore::Error) -> String {
     match err {
         ignore::Error::WithDepth { err, .. } => describe_walk_error(err),
         ignore::Error::WithPath { path, err } => {

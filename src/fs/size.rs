@@ -6,27 +6,31 @@ use std::path::{Path, PathBuf};
 /// `du --apparent-size -x`: the sizes of everything below it (links not followed, hidden and
 /// ignored entries counted, mount points not entered), the directories' own sizes not.
 /// One walk over the subtrees of the top-level directories, then a bottom-up sum. Unreadable
-/// parts are not counted.
-pub fn fill(entries: &mut [Entry]) {
-    let mut roots: Vec<PathBuf> = entries
+/// parts are reported like listing errors and not counted; returns how many there were.
+pub fn fill(entries: &mut [Entry]) -> usize {
+    let mut candidates: Vec<PathBuf> = entries
         .iter()
         .filter(|e| e.metadata.is_dir())
         .map(|e| e.path.clone())
         .collect();
-    roots.sort();
-    roots.dedup();
+    // Sorted, a directory comes before everything inside it.
+    candidates.sort();
+    candidates.dedup();
     // A root inside another one (`elx -d a a/b`) is measured by the outer walk already.
-    let nested: HashSet<PathBuf> = roots
-        .iter()
-        .filter(|r| roots.iter().any(|o| o != *r && r.starts_with(o)))
-        .cloned()
-        .collect();
-    roots.retain(|r| !nested.contains(r));
-    if roots.is_empty() {
-        return;
+    let mut kept = HashSet::new();
+    let mut roots = Vec::new();
+    for root in candidates {
+        if !root.ancestors().skip(1).any(|a| kept.contains(a)) {
+            kept.insert(root.clone());
+            roots.push(root);
+        }
     }
-    let totals = measure(&roots);
+    if roots.is_empty() {
+        return 0;
+    }
+    let (totals, errors) = measure(&roots);
     assign(entries, &totals);
+    errors
 }
 
 fn assign(entries: &mut [Entry], totals: &HashMap<PathBuf, u64>) {
@@ -41,6 +45,7 @@ fn assign(entries: &mut [Entry], totals: &HashMap<PathBuf, u64>) {
 }
 
 enum Found {
+    Error,
     Dir(PathBuf),
     File {
         parent: PathBuf,
@@ -55,7 +60,7 @@ enum Found {
     },
 }
 
-fn measure(roots: &[PathBuf]) -> HashMap<PathBuf, u64> {
+fn measure(roots: &[PathBuf]) -> (HashMap<PathBuf, u64>, usize) {
     use ignore::{WalkBuilder, WalkState};
     use std::os::unix::fs::MetadataExt;
     let mut builder = WalkBuilder::new(&roots[0]);
@@ -63,23 +68,37 @@ fn measure(roots: &[PathBuf]) -> HashMap<PathBuf, u64> {
         builder.add(root);
     }
     builder.standard_filters(false).follow_links(false);
-    let mounts = mount_points();
+    let mounts = mount_points().map(|mounts| mounts_in_walk(roots, &mounts));
     let (tx, rx) = std::sync::mpsc::channel();
     builder.build_parallel().run(|| {
         let tx = tx.clone();
         let mounts = &mounts;
         Box::new(move |dirent| {
-            let Ok(dirent) = dirent else {
-                return WalkState::Continue;
+            let dirent = match dirent {
+                Ok(dirent) => dirent,
+                Err(err) => {
+                    eprintln!("elx: {}", crate::fs::walker::describe_walk_error(&err));
+                    let _ = tx.send(Found::Error);
+                    return WalkState::Continue;
+                }
             };
             let found = if dirent.file_type().is_some_and(|t| t.is_dir()) {
-                if dirent.depth() > 0 && is_mount_point(dirent.path(), mounts.as_ref()) {
+                let boundary = match mounts {
+                    Some(mounts) => mounts.contains(dirent.path()),
+                    None => dirent.depth() > 0 && on_another_device(dirent.path()),
+                };
+                if dirent.depth() > 0 && boundary {
                     return WalkState::Skip;
                 }
                 Found::Dir(dirent.into_path())
             } else {
-                let Ok(metadata) = dirent.metadata() else {
-                    return WalkState::Continue;
+                let metadata = match dirent.metadata() {
+                    Ok(metadata) => metadata,
+                    Err(err) => {
+                        eprintln!("elx: {}", crate::fs::walker::describe_walk_error(&err));
+                        let _ = tx.send(Found::Error);
+                        return WalkState::Continue;
+                    }
                 };
                 let size = metadata.len();
                 if metadata.nlink() > 1 {
@@ -107,8 +126,10 @@ fn measure(roots: &[PathBuf]) -> HashMap<PathBuf, u64> {
     let mut totals: HashMap<PathBuf, u64> = HashMap::new();
     let mut dirs = Vec::new();
     let mut linked: HashMap<(u64, u64), (PathBuf, u64)> = HashMap::new();
+    let mut errors = 0;
     for found in rx {
         match found {
+            Found::Error => errors += 1,
             Found::Dir(path) => dirs.push(path),
             Found::File { parent, size } => *totals.entry(parent).or_default() += size,
             Found::Linked { inode, path, size } => {
@@ -126,16 +147,39 @@ fn measure(roots: &[PathBuf]) -> HashMap<PathBuf, u64> {
     }
     // Deepest first, so every directory has its children's totals before it is added to its parent.
     dirs.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
+    let roots: HashSet<&Path> = roots.iter().map(PathBuf::as_path).collect();
     for dir in &dirs {
-        if roots.iter().any(|root| root == dir) {
+        if roots.contains(dir.as_path()) {
             continue;
         }
         let total = totals.get(dir).copied().unwrap_or(0);
+        // `Path::parent` of a relative one-component path is `""`, which is no directory here.
         if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
             *totals.entry(Path::to_path_buf(parent)).or_default() += total;
         }
     }
-    totals
+    (totals, errors)
+}
+
+/// The mount points below each root, spelled the way the walk spells paths (`root` + the rest),
+/// so the walk can skip them with a set lookup instead of a `stat` per directory. A root's own
+/// mount is not included: the root is always measured. Bind mounts of the same file system are
+/// found too, which a device comparison would miss.
+fn mounts_in_walk(roots: &[PathBuf], mounts: &HashSet<PathBuf>) -> HashSet<PathBuf> {
+    let mut found = HashSet::new();
+    for root in roots {
+        let Ok(real) = std::fs::canonicalize(root) else {
+            continue;
+        };
+        for mount in mounts {
+            if let Ok(rest) = mount.strip_prefix(&real)
+                && !rest.as_os_str().is_empty()
+            {
+                found.insert(root.join(rest));
+            }
+        }
+    }
+    found
 }
 
 /// Mount points from `/proc/self/mountinfo`; `None` when it cannot be read (no `/proc`).
@@ -173,27 +217,16 @@ fn parse_mountinfo(text: &str) -> HashSet<PathBuf> {
         .collect()
 }
 
-/// A directory on another device than its parent is a boundary only if something is mounted
-/// there. On ext4 and most file systems that is every device change; btrfs gives each
-/// subvolume its own device, and a subvolume that is just a directory (`btrfs subvolume create`,
-/// container storage, snapshots kept in the tree) is walked like one. Without a mount table,
-/// every device change is a boundary, as with `du -x`.
-fn is_mount_point(dir: &Path, mounts: Option<&HashSet<PathBuf>>) -> bool {
+/// Without a mount table (no `/proc`), every device change is a boundary, as with `du -x`. On btrfs
+/// that also stops at subvolumes that are only directories, which the mount table tells apart.
+fn on_another_device(dir: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     let device = |path: &Path| std::fs::symlink_metadata(path).map(|m| m.dev());
     let parent = dir
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    match (device(dir), device(parent)) {
-        (Ok(own), Ok(up)) if own == up => false,
-        (Ok(_), Ok(_)) => match mounts {
-            Some(mounts) => std::fs::canonicalize(dir).is_ok_and(|real| mounts.contains(&real)),
-            None => true,
-        },
-        // Unreadable: the walk reports nothing for it either way.
-        _ => false,
-    }
+    matches!((device(dir), device(parent)), (Ok(own), Ok(up)) if own != up)
 }
 
 #[cfg(test)]
@@ -216,22 +249,27 @@ mod tests {
     }
 
     #[test]
-    fn a_directory_on_the_same_device_is_never_a_boundary() {
-        let dir = std::env::temp_dir().join(format!("elx-mount-test-{}/sub", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        assert!(!super::is_mount_point(&dir, None));
-        std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
-        let proc_mounts = super::mount_points();
-        if proc_mounts
-            .as_ref()
-            .is_some_and(|m| m.contains(std::path::Path::new("/proc")))
-        {
-            assert!(super::is_mount_point(
-                std::path::Path::new("/proc"),
-                proc_mounts.as_ref()
-            ));
-        }
+    fn mounts_are_spelled_like_the_walk_and_a_root_mount_is_kept() {
+        let root = std::env::temp_dir().join(format!("elx-mounts-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        let real = std::fs::canonicalize(&root).unwrap();
+        let mounts: std::collections::HashSet<_> = [
+            real.join("sub/mnt"),
+            real.clone(),
+            std::path::PathBuf::from("/elsewhere"),
+        ]
+        .into_iter()
+        .collect();
+        let walk_root = std::path::PathBuf::from("rel-root");
+        let found = super::mounts_in_walk(std::slice::from_ref(&root), &mounts);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found.contains(&root.join("sub/mnt")));
+        // The walk spells paths from the root as given, not canonicalized.
+        assert!(super::mounts_in_walk(&[walk_root], &mounts).is_empty());
+        assert!(!super::on_another_device(&root.join("sub")));
+        std::fs::remove_dir_all(&root).unwrap();
     }
+
     use crate::fs::entry::Entry;
 
     #[test]
