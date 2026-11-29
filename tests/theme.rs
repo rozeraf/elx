@@ -1,5 +1,6 @@
+mod common;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 struct ConfigDir(PathBuf);
 
@@ -17,15 +18,17 @@ impl ConfigDir {
     }
 
     fn run(&self, args: &[&str]) -> std::process::Output {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_elx"));
-        for (key, _) in std::env::vars_os() {
-            if key.to_string_lossy().starts_with("ELX_") {
-                command.env_remove(key);
-            }
-        }
+        let mut command = common::elx();
         command
             .env("XDG_CONFIG_HOME", &self.0)
-            .args(["--color=always", "--no-icons", "--no-hyperlinks"])
+            // The temp dir may sit inside an ignored path of some repository: dimmed names would
+            // change the exact SGR these tests compare.
+            .args([
+                "--color=always",
+                "--no-icons",
+                "--no-hyperlinks",
+                "--git-ignore=show",
+            ])
             .args(args)
             .arg(self.0.join("listing"))
             .output()
@@ -99,7 +102,7 @@ fn theme_icons_override_the_builtin_tables() {
         "[icons]\ndir = \"D\"\n[icons.extensions]\nrs = \"R\"\n",
     );
     dir.write("config.toml", "[theme.icons.dirs]\nsub = \"S\"\n");
-    let output = Command::new(env!("CARGO_BIN_EXE_elx"))
+    let output = common::elx()
         .env("XDG_CONFIG_HOME", &dir.0)
         .args(["--no-color", "--icons=always", "-1"])
         .arg(dir.0.join("listing"))
@@ -113,10 +116,17 @@ fn theme_icons_override_the_builtin_tables() {
 fn ls_colors_is_an_opt_in_layer_under_the_theme_file() {
     let dir = ConfigDir::new("ls-colors");
     let run = |args: &[&str]| {
-        let output = Command::new(env!("CARGO_BIN_EXE_elx"))
+        let output = common::elx()
             .env("XDG_CONFIG_HOME", &dir.0)
             .env("LS_COLORS", "di=01;31:ln=target:*.md=35")
-            .args(["--color=always", "--no-icons", "--no-hyperlinks"])
+            // The temp dir may sit inside an ignored path of some repository: dimmed names would
+            // change the exact SGR these tests compare.
+            .args([
+                "--color=always",
+                "--no-icons",
+                "--no-hyperlinks",
+                "--git-ignore=show",
+            ])
             .args(args)
             .arg(dir.0.join("listing"))
             .output()

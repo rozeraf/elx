@@ -1,5 +1,6 @@
+mod common;
+
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
@@ -23,12 +24,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> (String, String, i32) {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_elx"));
-        for (key, _) in std::env::vars_os() {
-            if key.to_string_lossy().starts_with("ELX_") {
-                command.env_remove(key);
-            }
-        }
+        let mut command = common::elx();
         let output = command
             .current_dir(&self.0)
             .env("XDG_CONFIG_HOME", self.0.join("config"))

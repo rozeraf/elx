@@ -559,6 +559,9 @@ mod tests {
         let status = Command::new("git")
             .args(["init", "-q"])
             .current_dir(&root)
+            // GIT_DIR from a hook would point git at another repository.
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .status()

@@ -1,5 +1,7 @@
+mod common;
+
 use std::os::unix::process::ExitStatusExt;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 #[test]
 fn closed_stdout_ends_quietly_instead_of_panicking() {
@@ -8,7 +10,7 @@ fn closed_stdout_ends_quietly_instead_of_panicking() {
     for i in 0..4000 {
         std::fs::write(dir.join(format!("file-with-a-long-name-{i:05}")), "").unwrap();
     }
-    let mut child = Command::new(env!("CARGO_BIN_EXE_elx"))
+    let mut child = common::elx()
         .env("XDG_CONFIG_HOME", dir.join("config"))
         .args(["-l", "--no-icons", "--no-color"])
         .arg(&dir)

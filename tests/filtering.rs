@@ -1,5 +1,6 @@
+mod common;
+
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
@@ -29,7 +30,7 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> std::process::Output {
-        Command::new(env!("CARGO_BIN_EXE_elx"))
+        common::elx()
             .env("XDG_CONFIG_HOME", self.0.join("config"))
             .args(["--no-icons", "--no-color", "--no-hyperlinks"])
             .args(args)
@@ -43,12 +44,7 @@ impl Fixture {
     }
 
     fn list_at(&self, sub: &str, args: &[&str]) -> Vec<String> {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_elx"));
-        for (key, _) in std::env::vars_os() {
-            if key.to_string_lossy().starts_with("ELX_") {
-                command.env_remove(key);
-            }
-        }
+        let mut command = common::elx();
         let output = command
             .env("XDG_CONFIG_HOME", self.0.join("config"))
             .args(["-T", "--no-icons", "--no-color", "--no-hyperlinks"])

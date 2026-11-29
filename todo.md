@@ -12,8 +12,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Bugs
 
 ### Tests
-- [ ] Host `ELX_*` leaks into some integration tests (filtering.rs `run`, broken_pipe, theme, print_config): one helper with `env_clear()`.
-- [ ] `TMPDIR` inside a gitignored path breaks theme tests (names dimmed): `--git-ignore=show` there; walker test `git init` without clearing `GIT_*`.
 - [ ] Missing tests: `-R` format, `-t`/`-S` ties, stderr escaping, glyph sanitising, filter-driver safety, wide/ZWJ names in the grid, `--total-size` nested operands and hard links across roots, symlink-to-directory operands.
 
 ### Docs and comments

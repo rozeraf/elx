@@ -1,4 +1,4 @@
-use std::process::Command;
+mod common;
 
 #[test]
 fn print_config_shows_merged_settings() {
@@ -9,12 +9,7 @@ fn print_config_shows_merged_settings() {
         "ignore = [\"*.log\"]\n[tree]\ngit_ignore = \"dim\"\ncollapse = [\"target\"]\n",
     )
     .unwrap();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_elx"));
-    for (key, _) in std::env::vars_os() {
-        if key.to_string_lossy().starts_with("ELX_") {
-            command.env_remove(key);
-        }
-    }
+    let mut command = common::elx();
     let output = command
         .env("XDG_CONFIG_HOME", &dir)
         .args(["--print-config", "-T", "-t", "--ignore", "*.tmp"])
@@ -49,12 +44,7 @@ fn mode_sections_set_depth_and_sort() {
     )
     .unwrap();
     let run = |args: &[&str]| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_elx"));
-        for (key, _) in std::env::vars_os() {
-            if key.to_string_lossy().starts_with("ELX_") {
-                command.env_remove(key);
-            }
-        }
+        let mut command = common::elx();
         let output = command
             .env("XDG_CONFIG_HOME", &dir)
             .arg("--print-config")
@@ -92,7 +82,7 @@ fn init_config_never_follows_a_symlink_and_names_the_path_in_errors() {
     std::os::unix::fs::symlink(&target, dir.join("cfg/elx/config.toml")).unwrap();
     std::fs::write(dir.join("not-a-dir"), "").unwrap();
     let init = |config_home: std::path::PathBuf| {
-        Command::new(env!("CARGO_BIN_EXE_elx"))
+        common::elx()
             .env("XDG_CONFIG_HOME", config_home)
             .arg("--init-config")
             .output()
@@ -117,7 +107,7 @@ fn init_config_never_follows_a_symlink_and_names_the_path_in_errors() {
 #[test]
 fn completions_cover_flags_and_value_enums() {
     for shell in ["bash", "zsh", "fish"] {
-        let output = Command::new(env!("CARGO_BIN_EXE_elx"))
+        let output = common::elx()
             .args(["--completions", shell])
             .output()
             .unwrap();

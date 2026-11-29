@@ -38,14 +38,11 @@ impl Repo {
     }
 
     fn command(&self, program: &str) -> Command {
+        // Nothing from the host (ELX_*, GIT_*, LS_COLORS, TERM, the developer's git config).
         let mut command = Command::new(program);
-        for (key, _) in std::env::vars_os() {
-            if key.to_string_lossy().starts_with("ELX_")
-                || key.to_string_lossy().starts_with("GIT_")
-            {
-                command.env_remove(key);
-            }
-        }
+        command
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default());
         command
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")

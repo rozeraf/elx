@@ -1,5 +1,6 @@
+mod common;
+
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
@@ -29,12 +30,7 @@ impl Fixture {
     }
 
     fn output(&self, args: &[&str]) -> String {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_elx"));
-        for (key, _) in std::env::vars_os() {
-            if key.to_string_lossy().starts_with("ELX_") {
-                command.env_remove(key);
-            }
-        }
+        let mut command = common::elx();
         let output = command
             .env("XDG_CONFIG_HOME", self.0.join("config"))
             .args(["--no-icons", "--no-color", "--no-hyperlinks"])
@@ -103,7 +99,7 @@ fn names_that_are_not_utf8_show_their_bytes() {
 fn long_and_tree_headers_have_no_trailing_blanks() {
     let fixture = Fixture::new();
     for args in [&["-l"][..], &["-lT"]] {
-        let output = Command::new(env!("CARGO_BIN_EXE_elx"))
+        let output = common::elx()
             .env("XDG_CONFIG_HOME", fixture.0.join("no-config"))
             .args(["--no-icons", "--no-hyperlinks"])
             .args(args)
@@ -120,7 +116,7 @@ fn long_and_tree_headers_have_no_trailing_blanks() {
 #[test]
 fn devices_show_major_and_minor_numbers() {
     let fixture = Fixture::new();
-    let mut command = Command::new(env!("CARGO_BIN_EXE_elx"));
+    let mut command = common::elx();
     let output = command
         .env("XDG_CONFIG_HOME", fixture.0.join("config"))
         .args(["-l", "--no-icons", "--no-color", "/dev/null"])
@@ -138,7 +134,7 @@ fn error_messages_escape_paths() {
     std::fs::create_dir(&locked).unwrap();
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
     let run = |args: &[&std::ffi::OsStr]| {
-        Command::new(env!("CARGO_BIN_EXE_elx"))
+        common::elx()
             .env("XDG_CONFIG_HOME", fixture.0.join("config"))
             .args(args)
             .output()
