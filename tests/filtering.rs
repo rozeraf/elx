@@ -387,4 +387,15 @@ fn entries_of_a_directory_without_search_permission_are_listed_with_question_mar
         Some("d?????????"),
         "{stdout}"
     );
+
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let output = common::elx()
+        .env("XDG_CONFIG_HOME", fixture.0.join("config"))
+        .args(["-l", "--total-size", "--no-icons", "--no-color", "--no-git"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(stderr.matches("sub'").count(), 1, "reported once: {stderr}");
 }

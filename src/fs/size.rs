@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 pub fn fill(entries: &mut [Entry]) -> usize {
     let mut candidates: Vec<PathBuf> = entries
         .iter()
-        .filter(|e| e.is_dir())
+        // An unreadable entry was reported by the walk already; walking it again repeats the error.
+        .filter(|e| e.is_dir() && e.metadata.is_some())
         .map(|e| e.path.clone())
         .collect();
     // Sorted, a directory comes before everything inside it.
