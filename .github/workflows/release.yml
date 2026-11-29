@@ -4,25 +4,28 @@ on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
+# Each job asks for what it needs: only the last one can write to the repository.
+permissions: {}
 
 jobs:
-  release:
+  build:
     # An older Ubuntu than needed on purpose: the binary links against glibc, and an older glibc
     # runs on Arch and on most other current distributions.
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v7
 
       - name: Tag matches Cargo.toml
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
           test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, Cargo.toml $version"; exit 1; }
 
-      - uses: dtolnay/rust-toolchain@stable
+      # Third-party actions are pinned to a commit (dtolnay/rust-toolchain stable, 2026-11).
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
 
       - name: Test
         run: cargo test --locked
@@ -30,18 +33,45 @@ jobs:
       - name: Package
         run: make dist
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.b2
+            dist/*.tar.gz.sha256
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+
+      # orhun/git-cliff-action v4.9.1
       - name: Generate release notes
-        uses: orhun/git-cliff-action@v4
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff
         with:
           config: cliff.toml
           args: --latest --strip header
         env:
           OUTPUT: RELEASE_NOTES.md
 
+      # softprops/action-gh-release v3.0.4
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3
         with:
           body_path: RELEASE_NOTES.md
+          fail_on_unmatched_files: true
           files: |
             dist/*.tar.gz
             dist/*.tar.gz.b2

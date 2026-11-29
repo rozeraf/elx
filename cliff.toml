@@ -42,15 +42,20 @@ filter_commits = false
 tag_pattern = "v[0-9].*"
 sort_commits = "oldest"
 # The HTML comments only fix the section order; striptags removes them in the output.
+# The first match wins: breaking changes get their own group whatever their type.
 commit_parsers = [
   { message = "^chore: release", skip = true },
   { message = "^merge", skip = true },
-  { message = "^feat", group = "<!-- 0 -->Features" },
-  { message = "^fix", group = "<!-- 1 -->Bug fixes" },
-  { message = "^perf", group = "<!-- 2 -->Performance" },
-  { message = "^refactor", group = "<!-- 3 -->Refactoring" },
-  { message = "^docs", group = "<!-- 4 -->Documentation" },
-  { message = "^style", group = "<!-- 5 -->Style" },
-  { message = "^test", group = "<!-- 6 -->Tests" },
-  { message = "^(chore|build|ci)", group = "<!-- 7 -->Miscellaneous" },
+  # Notes for the maintainer (CLAUDE.md, todo.md) are not part of a release.
+  { message = "^docs\\(todo\\)", skip = true },
+  { message = "^docs.*(CLAUDE|todo)\\.md", skip = true },
+  { message = "^[a-z]+(\\([^)]*\\))?!:", group = "<!-- 0 -->Breaking changes" },
+  { message = "^feat", group = "<!-- 1 -->Features" },
+  { message = "^fix", group = "<!-- 2 -->Bug fixes" },
+  { message = "^perf", group = "<!-- 3 -->Performance" },
+  { message = "^refactor", group = "<!-- 4 -->Refactoring" },
+  { message = "^docs", group = "<!-- 5 -->Documentation" },
+  { message = "^style", group = "<!-- 6 -->Style" },
+  { message = "^test", group = "<!-- 7 -->Tests" },
+  { message = "^(chore|build|ci)", group = "<!-- 8 -->Miscellaneous" },
 ]

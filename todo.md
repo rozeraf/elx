@@ -11,15 +11,6 @@ In this order; every fix with a regression test where it makes sense.
 
 ### Bugs
 
-### CI and packaging
-- [ ] `make dist` tarball is not reproducible (member mtimes, gzip header): `--mtime` from the last commit, `gzip -n`.
-- [ ] Run `make dist` in CI (it would first run on the v0.4.0 tag).
-- [ ] Actions on Node 20 (`checkout@v4`, `action-gh-release@v2`): update; pin third-party actions by SHA in release.yml; Dependabot for actions.
-- [ ] release.yml grants `contents: write` to every step: read-only build job, separate release job.
-- [ ] Makefile: `build:` does not refresh `$(BIN)`; `CARGO_TARGET_DIR` ignored.
-- [ ] AUR PKGBUILD: `options=('!debug')` (empty `elx-debug`); personal PKGBUILD: `cargo fetch --target`, `checkdepends=(git)`, no `if` around LICENSE.
-- [ ] cliff.toml: skip CLAUDE.md/todo.md docs commits; a Breaking group.
-
 ### Tests
 - [ ] Host `ELX_*` leaks into some integration tests (filtering.rs `run`, broken_pipe, theme, print_config): one helper with `env_clear()`.
 - [ ] `TMPDIR` inside a gitignored path breaks theme tests (names dimmed): `--git-ignore=show` there; walker test `git init` without clearing `GIT_*`.

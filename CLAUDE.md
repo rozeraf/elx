@@ -38,9 +38,10 @@ filtering via `ignore`, layered config via `figment`.
 5. Commit `chore: release X.Y.Z` (Cargo.toml, Cargo.lock, CHANGELOG.md, THIRD-PARTY-LICENSES.html).
 6. Merge: `git switch main && git merge --ff-only dev`.
 7. Tag: `git tag -s -u 8180ACCD03D345F7681D2D37DDCE5997AEB9743D -m "elx X.Y.Z" vX.Y.Z` (signed; `update.sh` verifies tags).
-8. Push: `git push origin dev main vX.Y.Z`. The tag runs `.github/workflows/release.yml` (ubuntu-22.04 for an older glibc): checks the tag against `Cargo.toml`, runs the tests and `make dist`, and creates the GitHub release with notes from `git-cliff --latest` and the tarball + checksums; check it succeeded (`gh run list`). `.github/workflows/ci.yml` runs fmt, clippy `-D warnings`, tests and an MSRV (1.88) build on pushes to `main` and on PRs.
+8. Push: `git push origin dev main vX.Y.Z`. The tag runs `.github/workflows/release.yml`: a read-only `build` job (ubuntu-22.04 for an older glibc: tag vs `Cargo.toml`, tests, `make dist`) and a `release` job (the only one with write access: notes from `git-cliff --latest`, GitHub release with the tarball + checksums). Check it succeeded (`gh run list`). `make dist` is reproducible, so a re-run uploads the same checksums. `.github/workflows/ci.yml` runs fmt, clippy `-D warnings`, tests, `make dist` and an MSRV (1.88) build on pushes to `main` and on PRs. Third-party actions in release.yml are pinned by commit; Dependabot proposes updates monthly.
 9. Package: with `main` still checked out (it archives HEAD), `cd ~/projects && ./update.sh raf elx build < /dev/null`, then `publish`. PKGBUILD lives in `~/projects/elx-package/`.
 10. `git switch dev`. Installing the package needs sudo: give the user `sudo pacman -Syu elx`.
+11. AUR (from 0.4.0): the AUR PKGBUILD is `~/projects/elx-package/aur/PKGBUILD` (source = GitHub tag tarball). After the tag is on GitHub: `updpkgsums && makepkg --printsrcinfo > .SRCINFO` there, test with `makepkg --cleanbuild`, then push to `ssh://aur@aur.archlinux.org/elx.git` only when the user asks.
 
 ## Architecture
 - `src/cli.rs`: clap definitions. Short flags in use: `l a A d R h T F G 1 o t S X v U r u D L` (`-h` is a no-op, help is `--help` only).

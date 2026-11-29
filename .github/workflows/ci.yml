@@ -12,7 +12,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -29,11 +29,15 @@ jobs:
       - name: Test
         run: cargo test --locked
 
+      # The release job runs the same target; a failure should show here, not on a tag.
+      - name: Package
+        run: make dist
+
   msrv:
     # rust-version in Cargo.toml
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@1.88
 

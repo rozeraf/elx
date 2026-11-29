@@ -2,12 +2,13 @@
 
 PREFIX ?= $(HOME)/.local
 DESTDIR ?=
-BIN := target/release/elx
+# cargo honours CARGO_TARGET_DIR, so the binary is looked for there too.
+BIN := $(or $(CARGO_TARGET_DIR),target)/release/elx
 
 all: build
 
-build:
-	cargo build --release --locked
+# Through $(BIN), so a later `sudo make install` finds the binary fresh and does not run cargo as root.
+build: $(BIN)
 
 # Rebuilt when sources change, so a stale binary is never installed.
 $(BIN): Cargo.toml Cargo.lock $(shell find src -name '*.rs')
@@ -43,6 +44,7 @@ changelog:
 # licenses, plus .b2 and .sha256 checksums. CI attaches it to the GitHub release; elx-bin uses it.
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
 DIST := elx-$(VERSION)-x86_64-unknown-linux-gnu
+SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || echo 0)
 dist: $(BIN)
 	rm -rf dist/$(DIST) dist/$(DIST).tar.gz*
 	install -Dm755 $(BIN) dist/$(DIST)/elx
@@ -53,7 +55,10 @@ dist: $(BIN)
 	$(BIN) --completions zsh > dist/$(DIST)/completions/_elx
 	$(BIN) --completions fish > dist/$(DIST)/completions/elx.fish
 	install -m644 LICENSE THIRD-PARTY-LICENSES.html README.md dist/$(DIST)/
-	tar -C dist --sort=name --owner=0 --group=0 --numeric-owner -czf dist/$(DIST).tar.gz $(DIST)
+	@# Reproducible: the same sources give the same tarball (mtimes from the last commit, no gzip
+	@# timestamp), so a re-run release does not change the checksum elx-bin pins.
+	tar -C dist --sort=name --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w \
+		--mtime=@$(SOURCE_DATE_EPOCH) -cf - $(DIST) | gzip -n > dist/$(DIST).tar.gz
 	cd dist && b2sum $(DIST).tar.gz > $(DIST).tar.gz.b2 && sha256sum $(DIST).tar.gz > $(DIST).tar.gz.sha256
 
 # The licenses of the crates compiled into the binary (needs cargo-about); regenerate on release.

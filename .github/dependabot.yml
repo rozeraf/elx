@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # Action versions and the commits release.yml pins; Cargo dependencies are updated by hand.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
