@@ -7,7 +7,6 @@ One commit per item (two small related ones may share).
 
 ### Features
 - [ ] Locale-aware month names (now always English `%b`).
-- [ ] Escape invisible Cf characters (U+200B, U+FEFF): look-alike names.
 - [ ] Honour `COLUMNS` for the grid when piped with `one_per_line = false`.
 - [ ] `--total-size`: mark partial totals (unreadable parts) in the listing.
 - [ ] Hidden-entries footer may blame the wrong reason (`.elxignore` + gitignored counted under `-G`; anything unexplained under `-u`).

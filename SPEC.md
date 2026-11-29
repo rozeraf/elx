@@ -430,8 +430,10 @@ size 0 with no time, and size and time filters never match it.
 
 ### 6.4 Names and safety
 
-- Control characters and bidirectional formatting characters in names and symlink targets are
-  escaped (`\n`, `\u{1b}`, ...), and `\` becomes `\\`, so names cannot inject terminal
+- Control characters, bidirectional formatting characters and invisible ones that make names look
+  alike (zero-width space U+200B, word joiner and invisible operators U+2060–2064, BOM U+FEFF, soft
+  hyphen U+00AD, U+180E) in names and symlink targets are escaped (`\n`, `\u{1b}`, `\u{200b}`, ...);
+  ZWJ and ZWNJ are kept, emoji sequences and several scripts need them; and `\` becomes `\\`, so names cannot inject terminal
   sequences and escaped output is unambiguous. Bytes that are not valid UTF-8 are shown as `\xNN`
   (`bad\xffname`), not replaced, so two such names never look the same; owner and group names
   are escaped the same way; icons from a theme with control or bidirectional characters are refused; the same applies to

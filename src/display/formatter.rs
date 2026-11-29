@@ -42,9 +42,15 @@ pub fn escape_terminal_os(text: &std::ffi::OsStr) -> String {
     out
 }
 
-/// Control characters and the bidirectional formatting characters that reorder what follows.
+/// Control characters, the bidirectional formatting characters that reorder what follows, and
+/// invisible characters that make two names look the same (zero-width space, word joiner, BOM,
+/// soft hyphen). ZWJ and ZWNJ stay: emoji sequences and several scripts need them.
 pub fn is_unsafe_char(ch: char) -> bool {
     ch.is_control()
+        || matches!(
+            ch,
+            '\u{00ad}' | '\u{180e}' | '\u{200b}' | '\u{2060}'..='\u{2064}' | '\u{feff}'
+        )
         || matches!(ch, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
@@ -609,6 +615,24 @@ mod tests {
             "файл界\\n\\r\\t\\u{1b}\\u{7}\\u{9b}\\u{202e}"
         );
         assert_ne!(escape_terminal_text("a\n"), escape_terminal_text("a\\n"));
+    }
+
+    #[test]
+    fn invisible_characters_are_escaped_but_joiners_stay() {
+        use super::escape_terminal_text;
+        assert_eq!(escape_terminal_text("a\u{200b}b"), "a\\u{200b}b");
+        assert_eq!(escape_terminal_text("\u{feff}x"), "\\u{feff}x");
+        assert_eq!(
+            escape_terminal_text("soft\u{ad}hyphen"),
+            "soft\\u{ad}hyphen"
+        );
+        let family = "👨\u{200d}👩\u{200d}👧";
+        assert_eq!(escape_terminal_text(family), family, "ZWJ joins emoji");
+        assert_eq!(
+            escape_terminal_text("می\u{200c}خواهم"),
+            "می\u{200c}خواهم",
+            "ZWNJ in Persian"
+        );
     }
 
     #[test]
