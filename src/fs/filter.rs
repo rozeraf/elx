@@ -1,7 +1,6 @@
 use crate::fs::entry::Entry;
 use crate::git::GitStatus;
 use ignore::gitignore::Gitignore;
-use std::fs::Metadata;
 use std::time::SystemTime;
 
 /// Filters applied after the walk. A directory with loaded children is kept when it matches itself
@@ -35,9 +34,9 @@ impl EntryFilter {
             || self.older.is_some()
     }
 
-    fn within_bounds(&self, metadata: &Metadata) -> bool {
-        let size = metadata.len();
-        let modified = metadata.modified().ok();
+    fn within_bounds(&self, entry: &Entry) -> bool {
+        let size = entry.size();
+        let modified = entry.metadata.modified().ok();
         self.larger.is_none_or(|n| size > n)
             && self.smaller.is_none_or(|n| size < n)
             && self.newer.is_none_or(|t| modified.is_some_and(|m| m >= t))
@@ -67,8 +66,8 @@ impl EntryFilter {
                         | GitStatus::Untracked
                 )
             );
-        let bounds_ok = !self.has_bounds()
-            || ((!is_dir || self.dirs_only) && self.within_bounds(&entry.metadata));
+        let bounds_ok =
+            !self.has_bounds() || ((!is_dir || self.dirs_only) && self.within_bounds(entry));
         type_ok && only_ok && changed_ok && bounds_ok
     }
 

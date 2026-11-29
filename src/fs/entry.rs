@@ -18,9 +18,16 @@ pub struct Entry {
     pub git_status: Option<GitStatus>,
     /// Directory matched a collapse pattern: its children were not read, only counted.
     pub collapsed: Option<usize>,
+    /// `--total-size`: what a directory holds, from `fs::size::fill`.
+    pub total_size: Option<u64>,
 }
 
 impl Entry {
+    /// The size shown, sorted and filtered by: a directory's total with `--total-size`.
+    pub fn size(&self) -> u64 {
+        self.total_size.unwrap_or(self.metadata.len())
+    }
+
     pub fn from_path(path: PathBuf) -> std::io::Result<Self> {
         // Keep symlinks as hyperlink targets instead of resolving them to their destination.
         let abs_path = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
@@ -58,6 +65,7 @@ impl Entry {
             children: None,
             git_status: None,
             collapsed: None,
+            total_size: None,
         })
     }
 }

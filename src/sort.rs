@@ -132,7 +132,7 @@ fn cmp_by_key(a: &Entry, ka: &Keys, b: &Entry, kb: &Keys, key: SortKey) -> std::
             .extension
             .cmp(&kb.extension)
             .then_with(|| ka.name(a).cmp(kb.name(b))),
-        SortKey::Size => a.metadata.len().cmp(&b.metadata.len()),
+        SortKey::Size => a.size().cmp(&b.size()),
         SortKey::Modified => a.metadata.modified().ok().cmp(&b.metadata.modified().ok()),
         SortKey::Created => a.metadata.created().ok().cmp(&b.metadata.created().ok()),
         SortKey::GitStatus => git_priority(&a.git_status).cmp(&git_priority(&b.git_status)),

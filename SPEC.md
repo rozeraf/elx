@@ -11,7 +11,6 @@ gitignore-aware filtering and a layered TOML config.
 - Platform: Linux only. Icons assume a Nerd Font.
 - Priorities: correctness first, performance second.
 - Behaviour references: GNU coreutils `ls`, eza, lsd.
-- Out of scope for now: icon/color themes in config, directory sizes.
 
 ## 2. Invocation
 
@@ -73,6 +72,8 @@ WHEN values need `=` (`--color=never`), so a following path is never taken as a 
 of `--x` and `--no-x` wins.
 | `-F`, `--classify` | Append an indicator like `ls -F`: `/` directory, `@` symlink, `*` executable file, `\|` FIFO, `=` socket. A symlink shown with `-> target` (long and tree views) gets none, like `ls -lF`; a symlink to a directory gets `@`, not `/`. |
 | `-o`, `--octal` | Permissions column in octal (`0755`). Overrides `long.permissions_format`. |
+| `--bytes` | Exact sizes in bytes in the size column (`17378`), right-aligned, no unit. |
+| `--total-size` | A directory's size is the total of everything below it, like `du --apparent-size -x`: the sizes of all files, links (their own size, not followed) and special files in the subtree, hidden and ignored ones included; directories' own sizes are not counted, an empty directory is `0 B`. Hard links count once, under their smallest path. Other file systems are not entered; unreadable parts are not counted. Every subtree is walked in full, whatever `--depth` and `collapse` say, so this is slow on big trees and off by default. The total is shown in the size column and used by `-S` and `--larger`/`--smaller` with `-D` (`elx -D --larger 1G --total-size`). |
 
 ### 3.3 Filtering
 
@@ -88,7 +89,7 @@ of `--x` and `--no-x` wins.
 | `-D`, `--dirs-only` | Show only directories. Symlinks to directories are not directories here (like `find -type d`). |
 | `--files-only` | Show only non-directories. |
 | `--changed` | Show only entries with git status U, M, A, D or ?, plus the directories leading to them. Deleted files no longer exist on disk, so only their parent directories appear. Outside a git repository a warning is printed on stderr and nothing matches. |
-| `--larger <SIZE>`, `--smaller <SIZE>` | Show only files whose size is strictly above / below SIZE: bytes, or a number (decimals allowed) with `K`, `M`, `G`, `T`, 1024-based like the size column; case-insensitive, an optional `B`/`iB` suffix is accepted (`500`, `1.5M`, `2GiB`). With `-D`, directories are matched instead (by their own size). Symlinks: the link itself. |
+| `--larger <SIZE>`, `--smaller <SIZE>` | Show only files whose size is strictly above / below SIZE: bytes, or a number (decimals allowed) with `K`, `M`, `G`, `T`, 1024-based like the size column; case-insensitive, an optional `B`/`iB` suffix is accepted (`500`, `1.5M`, `2GiB`). With `-D`, directories are matched instead (by their own size, or their total with `--total-size`). Symlinks: the link itself. |
 | `--newer <AGE\|DATE>`, `--older <AGE\|DATE>` | Show only files modified at or after / before a point in time: an age counted back from now (`30s`, `30m`, `2h`, `3d`, `1w`) or a local date `2026-11-01` (midnight) or `"2026-11-01 14:00"`. With `-D`, directories are matched instead (by their own mtime). |
 | `--filter <NAMES>` | Apply named profiles from the config (`[filter.NAME]`, section 4.3), comma-separated or repeated. Their `only` patterns are added to `--only`, their `ignore` patterns to `--ignore` (before the command-line ones, so `--ignore '!x'` still re-includes). An unknown name is a command-line error (exit 2) that lists the defined names. |
 | `--collapse <GLOBS>` | Tree view: show matching directories without descending into them. Appended to config patterns. |
@@ -121,7 +122,7 @@ Among `-t -S -X -v -U --sort`, the last one on the command line wins.
 | `--completions <bash\|zsh\|fish\|elvish\|powershell>` | Print a shell completion script. |
 | `--man` | Hidden, for packaging: print the man page (roff). `make install` installs it with the completions. |
 | `--help` / `-V`, `--version` | Help / version. |
-| `-h` | Accepted and ignored, for `ls -lh` habits (sizes are always human-readable). It is not help. |
+| `-h` | Accepted and ignored, for `ls -lh` habits (sizes are human-readable unless `--bytes`). It is not help. |
 
 ## 4. Configuration
 
@@ -380,7 +381,7 @@ left-aligned.
 | `permissions` | `symbolic`: `drwxr-xr-x` with type letter `d - l p s c b`, `s/S` for setuid/setgid, `t/T` for sticky. Colors: type blue (dir), grey (file), cyan (other); `r` yellow, `w` red, `x` green, `s/S` magenta, `t/T` cyan. `octal`: `0755` (4 digits including special bits). `both`: symbolic then octal. `none`: empty. |
 | `links` | Hard link count. |
 | `owner`, `group` | Name, or numeric id when unknown. Yellow. |
-| `size` | Bytes `n B` below 1024, otherwise one decimal with `K M G T` (1024-based). Green. |
+| `size` | Bytes `n B` below 1024, otherwise one decimal with `K M G T` (1024-based); exact bytes with `--bytes`. Directories: their own size, or the subtree total with `--total-size`. Green. |
 | `date` | Modification time, local: `%b %d %H:%M` (e.g. `Nov 28 20:42`), or `%b %d  %Y` (e.g. `Mar 14  2019`) when older than six months or in the future, like `ls`. Cyan. |
 | `name` | Icon, colored name, classify suffix, ` -> target` for symlinks (target cyan, not resolved). |
 

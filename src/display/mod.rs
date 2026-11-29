@@ -57,6 +57,7 @@ pub struct DisplayOptions {
     pub collapse_globs: Vec<String>,
     pub hidden_summary: bool,
     pub permissions_format: PermissionsFormat,
+    pub bytes: bool,
     /// Config sort settings after the mode sections, with the CLI grouping flags applied;
     /// the other sort flags are applied in `build_sort_options`.
     pub sort: SortConfig,
@@ -200,6 +201,7 @@ impl DisplayOptions {
             collapse_globs,
             hidden_summary: config.show_hidden_summary && is_tty,
             permissions_format,
+            bytes: cli.bytes,
             sort,
         }
     }

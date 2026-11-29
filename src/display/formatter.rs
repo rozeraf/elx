@@ -260,7 +260,11 @@ impl<'a> ColumnFormatter<'a> {
                 Cell { content, width }
             }
             Column::Size => {
-                let size_text = format_size(metadata.len());
+                let size_text = if self.options.bytes {
+                    entry.size().to_string()
+                } else {
+                    format_size(entry.size())
+                };
                 let width = size_text.len();
                 let content = if !self.options.color {
                     size_text

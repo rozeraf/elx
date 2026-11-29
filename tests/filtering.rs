@@ -205,6 +205,35 @@ fn size_bounds_keep_files_and_the_dirs_leading_to_them() {
 }
 
 #[test]
+fn total_size_feeds_size_bounds_and_bytes_shows_exact_sizes() {
+    let fixture = Fixture::new(&["small/empty.txt"], "");
+    std::fs::create_dir_all(fixture.0.join("files/big/deep")).unwrap();
+    std::fs::write(fixture.0.join("files/big/deep/blob"), "x".repeat(5000)).unwrap();
+    assert_eq!(
+        fixture.list(&["-D", "--larger", "1K", "--total-size"]),
+        ["big", "deep"]
+    );
+    assert!(
+        fixture.list(&["-D", "--larger", "1K"]).is_empty(),
+        "own size without the flag"
+    );
+    let output = fixture.run(&["-l", "--bytes", "--total-size", "-D"]);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l.contains(" 5000 ") && l.ends_with(" big")),
+        "{stdout}"
+    );
+    assert!(
+        stdout
+            .lines()
+            .any(|l| l.contains(" 0 ") && l.ends_with(" small")),
+        "{stdout}"
+    );
+}
+
+#[test]
 fn time_bounds_use_the_modification_time() {
     use std::time::{Duration, SystemTime};
     let fixture = Fixture::new(&["new.txt", "old.txt", "sub/old.txt"], "");

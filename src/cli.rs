@@ -24,7 +24,7 @@ pub struct Cli {
     #[arg(long, action = clap::ArgAction::Help)]
     pub help: Option<bool>,
 
-    /// Accepted for ls compatibility; sizes are always human-readable
+    /// Accepted for ls compatibility; sizes are human-readable unless --bytes
     #[arg(short = 'h', hide = true)]
     pub human_readable: bool,
 
@@ -141,6 +141,14 @@ pub struct Cli {
     /// Apply named filter profiles from the config ([filter.NAME] with only and ignore), e.g. "rust,docs"
     #[arg(long, value_delimiter = ',', value_name = "NAMES")]
     pub filter: Vec<String>,
+
+    /// Show a directory's size as the total of everything under it; also used by -S and --larger/--smaller. Walks every subtree: slow on big trees
+    #[arg(long)]
+    pub total_size: bool,
+
+    /// Exact sizes in bytes in the long view, instead of 1.5 K
+    #[arg(long)]
+    pub bytes: bool,
 
     /// Do not apply ignore patterns from the config file (--ignore still applies)
     #[arg(long)]
