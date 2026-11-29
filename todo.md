@@ -10,7 +10,6 @@ In this order; every fix with a regression test where it makes sense.
 ### Security
 
 ### Bugs
-- [ ] Walk errors without a path (`elx -R /` → `elx: Input/output error`).
 - [ ] Entries whose metadata cannot be read are dropped (`drw-` directory): list them with unknown metadata, like `ls` (`?????????`).
 - [ ] Devices show `0 B`: show `major, minor` from `st_rdev`.
 - [ ] `[long] columns = []` prints blank lines.

@@ -131,7 +131,8 @@ pub(crate) fn describe_walk_error(err: &ignore::Error) -> String {
                 crate::display::formatter::escape_terminal_os(path.as_os_str())
             )
         }
-        ignore::Error::Io(io) => io_message(io),
+        // `ignore` gives no path for an error while iterating a directory, only for opening it.
+        ignore::Error::Io(io) => format!("cannot read a directory entry: {}", io_message(io)),
         other => other.to_string(),
     }
 }
@@ -494,6 +495,26 @@ fn count_all_hidden(
 #[cfg(test)]
 mod tests {
     use super::{HiddenCounts, WalkOptions, Walker};
+
+    #[test]
+    fn walk_errors_say_what_failed() {
+        let bare = ignore::Error::WithDepth {
+            depth: 3,
+            err: Box::new(ignore::Error::Io(std::io::Error::from_raw_os_error(5))),
+        };
+        assert_eq!(
+            super::describe_walk_error(&bare),
+            "cannot read a directory entry: Input/output error"
+        );
+        let with_path = ignore::Error::WithPath {
+            path: "/nonexistent/x".into(),
+            err: Box::new(ignore::Error::Io(std::io::Error::from_raw_os_error(13))),
+        };
+        assert_eq!(
+            super::describe_walk_error(&with_path),
+            "cannot access '/nonexistent/x': Permission denied"
+        );
+    }
     use crate::config::GitIgnoreMode;
     use std::process::Command;
 
