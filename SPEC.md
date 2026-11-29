@@ -368,15 +368,18 @@ terminal, nothing is printed.
 4 hidden: 3 dotfiles (-a), 1 gitignored (-G)
 ```
 
-Reasons, in the order they are checked, with the flag that reveals them: `dotfiles (-a)`,
-`gitignored (-G)` (only while gitignored entries are actually hidden), `by --ignore`,
-`by config pattern (--no-config-ignore)`, `by ignore files (-u)`. An entry matching both a
-`--ignore` and a config pattern counts as `by --ignore`, since `--no-config-ignore` would not
-reveal it. Entries that could not be read are reported as errors, not counted here.
-Patterns from `--filter` profiles count as `by --ignore` (`--no-config-ignore` does not drop them).
-Only non-zero reasons appear; nothing is printed when nothing was hidden. Each entry is counted
-once, under the first reason in that order. Counted per listed directory, including every
-directory walked in tree view, but not inside collapsed directories or beyond `--depth`.
+Reasons, with the flag that reveals them: `dotfiles (-a)`, `gitignored (-G)` (only while
+gitignored entries are actually hidden), `by --ignore`, `by config pattern (--no-config-ignore)`,
+`by ignore files (-u)` (`.ignore`/`.elxignore`, checked with the same rules the walk uses), and
+`for several reasons (-u)`. Each entry is counted once. An entry matching a `--ignore` pattern
+counts as `by --ignore` whatever else applies, since no flag undoes it; patterns from `--filter`
+profiles count the same way. An entry hidden for more than one of the other reasons (gitignored
+and in `.elxignore`, say) counts as `for several reasons`: `-a`, `-G` or `--no-config-ignore`
+alone would not show it, `-u` does. An entry none of the reasons explains (created during the
+walk) is not counted. Entries that could not be read are listed (section 6.2), not counted here.
+Only non-zero reasons appear; nothing is printed when nothing was hidden. Counted per listed
+directory, including every directory walked in tree view, but not inside collapsed directories or
+beyond `--depth`.
 Entries removed by post-filters (section 5.5) are not counted.
 Disable the line with `show_hidden_summary = false` or `ELX_SHOW_HIDDEN_SUMMARY=false`.
 
@@ -467,7 +470,9 @@ Comparison order for two entries:
 3. Primary key, reversed when `reverse` is on.
 4. `secondary_by` key, if set, also reversed.
 
-Keys: `name` (string, case-insensitive by default), `name_natural` (digit runs compared as
+Keys: `name` (string, case-insensitive by default; compared by Unicode code point after Unicode
+lowercasing, not by the locale's collation, so `ä` sorts after `z`, `Z` and `z` tie before the exact
+name decides, and Turkish `I`/`ı` rules do not apply, whatever `LANG`/`LC_COLLATE` say), `name_natural` (digit runs compared as
 numbers: `v2 < v10`), `extension` (then name), `size`, `modified`, `created`,
 `git_status` (U, M, A, D, ?, !, clean), `none` (filesystem order).
 `-t` and `-S` sort their key descending (newest/largest first) without touching `reverse`, so ties

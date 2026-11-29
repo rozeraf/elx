@@ -38,6 +38,8 @@ pub struct HiddenCounts {
     pub cli_pattern: usize,
     /// `.elxignore`/`.ignore` files.
     pub ignore_files: usize,
+    /// Hidden by more than one of the above (not `--ignore`): no single flag but `-u` shows them.
+    pub several: usize,
 }
 
 impl HiddenCounts {
@@ -47,10 +49,16 @@ impl HiddenCounts {
         self.pattern += other.pattern;
         self.cli_pattern += other.cli_pattern;
         self.ignore_files += other.ignore_files;
+        self.several += other.several;
     }
 
     pub fn total(&self) -> usize {
-        self.dotfiles + self.gitignored + self.pattern + self.cli_pattern + self.ignore_files
+        self.dotfiles
+            + self.gitignored
+            + self.pattern
+            + self.cli_pattern
+            + self.ignore_files
+            + self.several
     }
 }
 
@@ -84,6 +92,8 @@ struct Shared {
     cli_ignore: Gitignore,
     collapse: Gitignore,
     hide_git_ignored: bool,
+    /// `.ignore`/`.elxignore` files are honoured (not `-u`).
+    ignore_files: bool,
     git_status: bool,
     show_hidden: bool,
     max_depth: usize,
@@ -290,11 +300,33 @@ impl Shared {
         }
     }
 
+    /// Whether `.ignore`/`.elxignore` files hide `path`: the nearest directory with a matching rule
+    /// decides, as in the `ignore` crate (`.elxignore` over `.ignore`, parents of the root too).
+    fn hidden_by_ignore_files(
+        &self,
+        path: &Path,
+        is_dir: bool,
+        matchers: &mut HashMap<PathBuf, Option<Gitignore>>,
+    ) -> bool {
+        for dir in path.ancestors().skip(1) {
+            let matcher = matchers
+                .entry(dir.to_path_buf())
+                .or_insert_with(|| dir_ignore_files(dir));
+            match matcher.as_ref().map(|m| m.matched(path, is_dir)) {
+                Some(ignore::Match::Ignore(_)) => return true,
+                Some(ignore::Match::Whitelist(_)) => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
     fn count_hidden(
         &self,
         dir: &Path,
         shown: &HashSet<OsString>,
         cache: &mut HashMap<PathBuf, DirCtx>,
+        matchers: &mut HashMap<PathBuf, Option<Gitignore>>,
     ) -> HiddenCounts {
         let mut hidden = HiddenCounts::default();
         let Ok(read) = std::fs::read_dir(dir) else {
@@ -309,17 +341,36 @@ impl Shared {
             }
             let entry_path = dirent.path();
             let is_dir = dirent.file_type().is_ok_and(|t| t.is_dir());
-            if !self.show_hidden && name.as_encoded_bytes().starts_with(b".") {
-                hidden.dotfiles += 1;
-            } else if self.hide_git_ignored && Self::status(&ctx, &name) == Some(GitStatus::Ignored)
-            {
-                hidden.gitignored += 1;
-            } else if self.cli_ignore.matched(&entry_path, is_dir).is_ignore() {
+            // Every reason, not the first: the footer's flag hint must be one that shows the entry.
+            if self.cli_ignore.matched(&entry_path, is_dir).is_ignore() {
+                // No flag undoes an explicit --ignore, whatever else applies.
                 hidden.cli_pattern += 1;
-            } else if self.ignore.matched(&entry_path, is_dir).is_ignore() {
-                hidden.pattern += 1;
-            } else {
-                hidden.ignore_files += 1;
+                continue;
+            }
+            let abs = self.abs_root.join(self.rel(&entry_path));
+            let reasons = [
+                !self.show_hidden && name.as_encoded_bytes().starts_with(b"."),
+                self.hide_git_ignored && Self::status(&ctx, &name) == Some(GitStatus::Ignored),
+                self.ignore.matched(&entry_path, is_dir).is_ignore(),
+                self.ignore_files && self.hidden_by_ignore_files(&abs, is_dir, matchers),
+            ];
+            let counters = [
+                &mut hidden.dotfiles,
+                &mut hidden.gitignored,
+                &mut hidden.pattern,
+                &mut hidden.ignore_files,
+            ];
+            match reasons.iter().filter(|r| **r).count() {
+                // Not hidden by anything elx knows of (created during the walk, say): not counted.
+                0 => {}
+                1 => {
+                    for (reason, counter) in reasons.iter().zip(counters) {
+                        if *reason {
+                            *counter += 1;
+                        }
+                    }
+                }
+                _ => hidden.several += 1,
             }
         }
         hidden
@@ -356,6 +407,7 @@ impl Walker {
             collapse: build_matcher(&self.path, &self.opts.collapse_globs)?,
             hide_git_ignored: self.opts.git_ignore == GitIgnoreMode::Hide && !root_ignored,
             git_status: self.opts.git_status,
+            ignore_files: self.opts.ignore_files,
             show_hidden: self.opts.show_hidden,
             max_depth: self.opts.max_depth,
         });
@@ -453,6 +505,19 @@ fn attach(
     list
 }
 
+/// A directory's own `.ignore` and `.elxignore` rules (later lines win, so `.elxignore` wins).
+fn dir_ignore_files(dir: &Path) -> Option<Gitignore> {
+    let mut builder = GitignoreBuilder::new(dir);
+    let mut any = false;
+    for name in [".ignore", ".elxignore"] {
+        let file = dir.join(name);
+        if file.is_file() {
+            any |= builder.add(file).is_none();
+        }
+    }
+    any.then(|| builder.build().ok()).flatten()
+}
+
 /// One `read_dir` per walked directory, spread over a few threads like the walk itself.
 fn count_all_hidden(
     shared: &Shared,
@@ -469,6 +534,7 @@ fn count_all_hidden(
             .map(|dirs| {
                 scope.spawn(move || {
                     let mut cache = HashMap::new();
+                    let mut matchers = HashMap::new();
                     let mut counts = HiddenCounts::default();
                     for dir in dirs {
                         let shown: HashSet<OsString> = children
@@ -477,7 +543,7 @@ fn count_all_hidden(
                             .flatten()
                             .filter_map(|e| e.path.file_name().map(OsString::from))
                             .collect();
-                        counts.add(&shared.count_hidden(dir, &shown, &mut cache));
+                        counts.add(&shared.count_hidden(dir, &shown, &mut cache, &mut matchers));
                     }
                     counts
                 })
@@ -541,9 +607,10 @@ mod tests {
     fn counts_hidden_entries_by_reason_across_the_tree() {
         let root = std::env::temp_dir().join(format!("elx-walker-test-{}", std::process::id()));
         for (file, content) in [
-            (".gitignore", "built\n*.tmp\n"),
-            (".elxignore", "secret\n"),
+            (".gitignore", "built\n*.tmp\nboth\n"),
+            (".elxignore", "secret\nboth\n"),
             ("built", ""),
+            ("both", ""),
             ("a.log", ""),
             ("secret", ""),
             ("visible", ""),
@@ -579,17 +646,22 @@ mod tests {
             hide,
             HiddenCounts {
                 dotfiles: 4,
-                gitignored: 2,
+                // built; x.tmp is gitignored too, but --ignore hides it whatever -G does.
+                gitignored: 1,
                 pattern: 2,
-                cli_pattern: 0,
+                cli_pattern: 1,
                 ignore_files: 1,
+                // both: .gitignore and .elxignore; -G alone would not show it.
+                several: 1,
             }
         );
-        // Without gitignore hiding, x.tmp is hidden by --ignore and must be reported as such.
         assert_eq!(dim.gitignored, 0);
         assert_eq!(dim.cli_pattern, 1);
+        assert_eq!(
+            dim.ignore_files, 2,
+            "without gitignore hiding, both has one reason left"
+        );
         assert_eq!(all.dotfiles, 0);
-        // .git is not gitignored, so with -a it only stays hidden if a pattern matches; it does not.
-        assert_eq!(all.gitignored, 2);
+        assert_eq!(all.gitignored, 1);
     }
 }

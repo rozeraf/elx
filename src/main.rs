@@ -531,6 +531,7 @@ fn hidden_summary(hidden: &HiddenCounts) -> Option<String> {
         (hidden.cli_pattern, "by --ignore", ""),
         (hidden.pattern, "by config pattern", " (--no-config-ignore)"),
         (hidden.ignore_files, "by ignore files", " (-u)"),
+        (hidden.several, "for several reasons", " (-u)"),
     ]
     .into_iter()
     .filter(|(count, _, _)| *count > 0)
