@@ -1,6 +1,6 @@
 # elx
 
-Personal `ls` replacement in Rust: grid, long (`-l`) and tree (`-T`) views, git status via `gix`,
+`ls` replacement in Rust: grid, long (`-l`) and tree (`-T`) views, git status via `gix`,
 filtering via `ignore`, layered config via `figment`.
 
 ## Language
