@@ -110,6 +110,28 @@ fn mark_ignored_scopes(
     }
 }
 
+/// To compare file contents, gix runs the filter drivers (`filter.<name>.clean`, `.smudge`,
+/// `.process`) that the repository's own config names. Listing a directory must never run
+/// commands from it (an unpacked archive can carry a `.git/config`), so the drivers are removed
+/// from an in-memory copy of the config. A file that needs a clean filter to compare equal
+/// (git-lfs) may then show as modified once its mtime changes.
+fn without_filter_drivers(repo: &gix::Repository) -> gix::Repository {
+    let mut repo = repo.clone();
+    {
+        let mut config = repo.config_snapshot_mut();
+        let ids: Vec<_> = config
+            .sections_and_ids_by_name("filter")
+            .into_iter()
+            .flatten()
+            .map(|(_, id)| id)
+            .collect();
+        for id in ids {
+            config.remove_section_by_id(id);
+        }
+    }
+    repo
+}
+
 /// `scope`: absolute paths to report on; git status skips everything else, which matters in big repos.
 pub fn get_statuses(
     repo: &gix::Repository,
@@ -117,6 +139,7 @@ pub fn get_statuses(
     scope: &[PathBuf],
 ) -> HashMap<PathBuf, GitStatus> {
     let mut statuses = HashMap::new();
+    let repo = &without_filter_drivers(repo);
 
     let work_dir = match repo.work_dir() {
         Some(wd) => wd.canonicalize().unwrap_or_else(|_| wd.to_path_buf()),
@@ -124,15 +147,22 @@ pub fn get_statuses(
     };
 
     let status_platform = match repo.status(gix::progress::Discard) {
-        Ok(s) => s.dirwalk_options(|options| {
-            options
-                .emit_untracked(gix::dir::walk::EmissionMode::Matching)
-                .emit_ignored(
-                    // Matching, not CollapseDirectory: a directory that only holds ignored files
-                    // is not ignored itself (src/ with just *.log inside stays visible).
-                    include_ignored.then_some(gix::dir::walk::EmissionMode::Matching),
-                )
-        }),
+        // A submodule's work tree would be compared with the submodule's own config, filter
+        // drivers included: compare only which commit it is on.
+        Ok(s) => s
+            .index_worktree_submodules(gix::status::Submodule::Given {
+                ignore: gix::submodule::config::Ignore::Dirty,
+                check_dirty: false,
+            })
+            .dirwalk_options(|options| {
+                options
+                    .emit_untracked(gix::dir::walk::EmissionMode::Matching)
+                    .emit_ignored(
+                        // Matching, not CollapseDirectory: a directory that only holds ignored files
+                        // is not ignored itself (src/ with just *.log inside stays visible).
+                        include_ignored.then_some(gix::dir::walk::EmissionMode::Matching),
+                    )
+            }),
         Err(_) => return statuses,
     };
 

@@ -98,6 +98,35 @@ impl Drop for Repo {
     }
 }
 
+#[test]
+fn listing_never_runs_filter_drivers_from_the_repository() {
+    let repo = Repo::new();
+    let marker = |name: &str| repo.0.join(name);
+    let (clean, process) = (marker("ran-clean"), marker("ran-process"));
+    let config = repo.path().join(".git/config");
+    let mut text = std::fs::read_to_string(&config).unwrap();
+    text.push_str(&format!(
+        "[filter \"pwn\"]\n\tclean = touch {} && cat\n[filter \"pwn2\"]\n\tprocess = touch {}\n",
+        clean.display(),
+        process.display()
+    ));
+    std::fs::write(&config, text).unwrap();
+    repo.write(
+        ".gitattributes",
+        "nested/* filter=pwn\nclean/* filter=pwn2\n",
+    );
+    // Same content, new mtime: the stat check fails and the content has to be compared.
+    for file in ["nested/tracked", "clean/tracked"] {
+        let path = repo.path().join(file);
+        let content = std::fs::read(&path).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&path, content).unwrap();
+    }
+    repo.list(&repo.path(), &["-T"]);
+    assert!(!clean.exists(), "a clean filter ran");
+    assert!(!process.exists(), "a process filter ran");
+}
+
 fn status(output: &str, name: &str) -> Option<char> {
     let line = output
         .lines()

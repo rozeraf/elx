@@ -476,3 +476,9 @@ order the filesystem returns (`read_dir`), like `ls -U`.
   important one is kept: U, D, M, A, ?, !. So a staged change is never hidden as ignored.
 - Paths are matched by canonical absolute path of the parent directory (the final symlink is not
   followed), so listing through a symlinked directory or a relative path gives the same statuses.
+- elx never runs commands from a repository: filter drivers (`filter.<name>.clean`, `.smudge`,
+  `.process`) from its config are ignored, so listing an unpacked archive that contains a `.git`
+  is safe. A file that only compares equal through a clean filter (git-lfs) can show `M` after its
+  modification time changed. Submodules are compared by commit only (a dirty submodule work tree
+  does not mark it `M`).
+- A staged rename shows as `M` on the new path.
