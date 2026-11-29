@@ -64,13 +64,8 @@ pub fn wrap_hyperlink(uri: &str, text: &str) -> String {
 }
 
 pub fn file_uri(path: &Path) -> String {
-    #[cfg(unix)]
-    let bytes = {
-        use std::os::unix::ffi::OsStrExt;
-        path.as_os_str().as_bytes()
-    };
-    #[cfg(not(unix))]
-    let bytes = path.to_string_lossy().as_bytes();
+    use std::os::unix::ffi::OsStrExt;
+    let bytes = path.as_os_str().as_bytes();
 
     let mut uri = String::from("file://");
     for byte in bytes {
@@ -141,12 +136,8 @@ pub(crate) fn should_hyperlink(options: &DisplayOptions, entry: &Entry) -> bool 
     if ft.is_symlink() {
         return options.hyperlinks.symlinks;
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if entry.metadata.mode() & 0o111 != 0 {
-            return options.hyperlinks.executables;
-        }
+    if entry.metadata.mode() & 0o111 != 0 {
+        return options.hyperlinks.executables;
     }
     options.hyperlinks.files
 }
@@ -216,26 +207,12 @@ impl<'a> ColumnFormatter<'a> {
                 Cell { content, width }
             }
             Column::Links => {
-                #[cfg(unix)]
-                let nlink = {
-                    use std::os::unix::fs::MetadataExt;
-                    metadata.nlink()
-                };
-                #[cfg(not(unix))]
-                let nlink = 1;
-
-                let content = nlink.to_string();
+                let content = metadata.nlink().to_string();
                 let width = content.len();
                 Cell { content, width }
             }
             Column::Owner => {
-                #[cfg(unix)]
-                let uid = {
-                    use std::os::unix::fs::MetadataExt;
-                    metadata.uid()
-                };
-                #[cfg(not(unix))]
-                let uid = 0;
+                let uid = metadata.uid();
 
                 let owner_name = self
                     .users
@@ -252,13 +229,7 @@ impl<'a> ColumnFormatter<'a> {
                 Cell { content, width }
             }
             Column::Group => {
-                #[cfg(unix)]
-                let gid = {
-                    use std::os::unix::fs::MetadataExt;
-                    metadata.gid()
-                };
-                #[cfg(not(unix))]
-                let gid = 0;
+                let gid = metadata.gid();
 
                 let group_name = self
                     .users
