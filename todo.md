@@ -8,6 +8,7 @@ One commit per item (two small related ones may share).
 ### Features
 - [ ] Locale-aware month names (now always English `%b`).
 - [ ] `--total-size`: mark partial totals (unreadable parts) in the listing.
+- [ ] Experimental: hidden-entries footer under post-filters. Today it counts what the walk hid before `--only` and the other post-filters run, so `elx -T --only '*.md'` says `5 dotfiles (-a)` and `-a` then shows one (`.gitignore` does not match, `.git` holds no match). Try: hidden files go through the post-filters before they are counted (a name match; `lstat` only for size/time bounds; under 1 ms); hidden directories are not searched (walking them costs as much as showing them, ~5 µs per entry, 0.1–1 s for `.git`/`node_modules`/`target`) and get their own reason, e.g. `2 dirs not searched (-a)`. Keep it only if the footer stays cheap and reads better; SPEC §5 ("Entries removed by post-filters are not counted") changes with it.
 - [ ] `-R`: report `cannot open directory` for listed subdirectories that cannot be read, like GNU `ls -R` (exit status is already 1).
 
 ### Code and build
